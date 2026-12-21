@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "claude-gauge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-21",
+  "workers_dev": true,
+  "kv_namespaces": [
+    // Owner: paste the id printed by `npx wrangler kv namespace create USAGE`.
+    { "binding": "USAGE", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
+  ],
+  "vars": {
+    // Check both against cswap's oauth.py (USAGE_PROBE_MODEL, USAGE_PROBE_SCOPED_MODELS) when cswap updates.
+    "PROBE_MODEL": "claude-haiku-5-5",
+    "FABLE_PROBE_MODEL": "claude-fable-5-1"
+  },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "observability": { "enabled": true }
+  // Secrets (set with `wrangler secret put`): LAPTOP_KEY, PHONE_KEY, TOKEN_ENC_KEY.
+}
