@@ -108,3 +108,12 @@ def test_config_round_trip_and_location(tmp_path):
     assert config.load_config() == config.Config(worker_url=URL)
     assert config.config_path() == tmp_path / "usage-widget" / "config.json"
     assert "made-up-laptop-key" not in config.config_path().read_text()
+
+
+def test_log_says_how_long_cswap_took(opener_factory):
+    configure()
+    assert cmd_push(list_accounts=good_cswap, opener=opener_factory(204), sleep=lambda s: None, now=NOW) == 0
+    assert cmd_push(list_accounts=failing_cswap, opener=opener_factory(), sleep=lambda s: None, now=NOW) == 1
+    log = (config.data_dir() / "logs" / "agent.log").read_text(encoding="utf-8")
+    assert "pushed 4 accounts (cswap took" in log
+    assert "push failed: cswap timed out after 30s (cswap took" in log

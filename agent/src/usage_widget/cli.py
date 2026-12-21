@@ -191,15 +191,21 @@ def cmd_push(*, list_accounts=run_cswap_list, opener=urllib.request.urlopen, sle
         return 2
     stamp = iso(now)
 
+    took = ""
+
     def fail(message: str) -> int:
         config.write_status(lastAttempt=stamp, lastError=message)
-        log.warning("push failed: %s", message)
+        log.warning("push failed: %s%s", message, took)
         return 1
 
+    started = time.monotonic()
     try:
-        body = sanitize(list_accounts(), now)
+        payload = list_accounts()
     except CswapError as e:
+        took = f" (cswap took {time.monotonic() - started:.1f}s)"
         return fail(str(e))
+    took = f" (cswap took {time.monotonic() - started:.1f}s)"
+    body = sanitize(payload, now)
     if not body["accounts"]:
         return fail("cswap listed no usable accounts")
     try:
@@ -207,7 +213,7 @@ def cmd_push(*, list_accounts=run_cswap_list, opener=urllib.request.urlopen, sle
     except WorkerError as e:
         return fail(str(e))
     config.write_status(lastAttempt=stamp, lastSuccess=stamp, lastError=None, lastAccounts=len(body["accounts"]))
-    log.info("pushed %d accounts", len(body["accounts"]))
+    log.info("pushed %d accounts%s", len(body["accounts"]), took)
     return 0
 
 
