@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "activeAccountNumber": 1,
+  "accounts": [
+    {
+      "number": 1,
+      "email": "alpha@example.com",
+      "organizationName": "Alpha Org",
+      "organizationUuid": "00000000-0000-4000-8000-000000000001",
+      "isOrganization": true,
+      "active": true,
+      "usageStatus": "ok",
+      "usage": {
+        "fiveHour": {"pct": 12.0, "resetsAt": "2026-12-21T08:00:00.512345+00:00", "countdown": "2h 59m", "clock": "08:00"},
+        "sevenDay": {"pct": 72.0, "resetsAt": "2026-12-25T00:00:00+00:00", "countdown": "3d 19h", "clock": "Fri 00:00", "expectedPct": 57.1, "aheadOfPace": true, "projectedExhaustionAt": "2026-12-23T10:00:00Z", "willLastToReset": false},
+        "scoped": [
+          {"name": "Fable", "pct": 104.5, "resetsAt": "2026-12-25T00:00:00+00:00", "countdown": "3d 19h", "clock": "Fri 00:00", "expectedPct": 57.1, "aheadOfPace": true, "willLastToReset": false, "probeAfter": "2026-12-21T07:00:00+00:00"},
+          {"name": "Opus", "pct": 3.0, "resetsAt": "2026-12-25T00:00:00+00:00"}
+        ],
+        "spend": {"used": 1.0, "limit": 50.0, "pct": 2.0, "currency": "USD"}
+      },
+      "alias": "work",
+      "loginExpiresAt": "2027-06-01T00:00:00+00:00",
+      "plan": {"label": "Max 20x", "fetchedAt": "2026-12-21T04:00:00Z", "expired": false},
+      "usageFetchedAt": "2026-12-21T05:00:00Z",
+      "usageAgeSeconds": 30.2
+    },
+    {
+      "number": 2,
+      "email": "beta@example.com",
+      "organizationName": "",
+      "organizationUuid": "",
+      "isOrganization": false,
+      "active": false,
+      "usageStatus": "ok",
+      "usage": {
+        "fiveHour": {"pct": null},
+        "sevenDay": {"pct": 100.0, "resetsAt": "2026-12-24T00:00:00Z", "expectedPct": 42.0}
+      },
+      "usableAt": "2026-12-24T00:00:00Z",
+      "usageFetchedAt": "2026-12-21T05:01:00Z"
+    },
+    {
+      "number": 3,
+      "email": "gamma@example.com",
+      "organizationName": "",
+      "organizationUuid": "",
+      "isOrganization": false,
+      "active": false,
+      "usageStatus": "unavailable",
+      "usage": null,
+      "alias": "spare",
+      "lastGoodUsage": {
+        "fiveHour": {"pct": 40.0, "resetsAt": "2026-12-21T06:00:00Z"},
+        "sevenDay": {"pct": 20.0, "resetsAt": "2026-12-26T00:00:00Z"}
+      },
+      "lastGoodFetchedAt": "2026-12-21T03:00:00Z",
+      "lastGoodAgeSeconds": 7200.0,
+      "lastError": "http-500"
+    },
+    {
+      "number": 4,
+      "email": "delta@example.com",
+      "organizationName": "",
+      "organizationUuid": "",
+      "isOrganization": false,
+      "active": false,
+      "usageStatus": "relogin_required",
+      "usage": null,
+      "alias": "old"
+    }
+  ]
+}
