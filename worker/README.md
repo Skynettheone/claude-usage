@@ -54,18 +54,18 @@ npx wrangler deploy
 
 Note the `https://claude-gauge.<your-subdomain>.workers.dev` URL it prints. `usage-widget setup` asks for it.
 
-**4. Set the three secrets.** `usage-widget setup` on the cswap laptop creates the keys and prints these three commands. Each one prompts for its value: paste the value at the prompt, never on the command line.
+**4. Set the three secrets.** `usage-widget setup` on the cswap laptop creates the keys and prints these three commands. Run them in this folder on that laptop. Each one pipes a key from Windows Credential Manager straight into Cloudflare, so the key never shows on screen or in your shell history.
 
 ```powershell
-npx wrangler secret put LAPTOP_KEY
+usage-widget secret laptop | npx wrangler secret put LAPTOP_KEY
 ```
 
 ```powershell
-npx wrangler secret put PHONE_KEY
+usage-widget secret phone | npx wrangler secret put PHONE_KEY
 ```
 
 ```powershell
-npx wrangler secret put TOKEN_ENC_KEY
+usage-widget secret enc | npx wrangler secret put TOKEN_ENC_KEY
 ```
 
 Until `LAPTOP_KEY` and `PHONE_KEY` are set, every request gets `401`. Token uploads also need `TOKEN_ENC_KEY`.

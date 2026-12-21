@@ -135,3 +135,9 @@ def test_status_shows_push_reachability_and_cloud_backup(capsys, opener_factory)
 
 def test_status_before_setup(capsys):
     assert cli.cmd_status() == 2
+
+
+def test_setup_asks_for_the_url_when_left_out(capsys):
+    code = cli.cmd_setup(None, runner=ok_runner, bg_command="x", ask=lambda prompt: URL + "/\n")
+    assert code == 0
+    assert config.load_config().worker_url == URL

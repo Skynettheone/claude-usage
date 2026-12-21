@@ -59,7 +59,9 @@ def _current_user() -> str:
     return f"{domain}\\{name}" if domain else name
 
 
-def cmd_setup(url: str, *, new_keys: bool = False, runner=subprocess.run, bg_command: str | None = None) -> int:
+def cmd_setup(url: str | None, *, new_keys: bool = False, runner=subprocess.run, bg_command: str | None = None, ask=input) -> int:
+    if not url:
+        url = ask("Worker URL (https://...): ")
     parsed = urllib.parse.urlparse(url.strip())
     if parsed.scheme != "https" or not parsed.netloc:
         _err("The Worker URL must start with https:// (for example https://claude-gauge.<you>.workers.dev).")
@@ -214,7 +216,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("push", help="push cswap usage to the Worker once")
     setup = sub.add_parser("setup", help="save the Worker URL, make keys and schedule the push")
-    setup.add_argument("url", help="your Worker URL, https://...")
+    setup.add_argument("url", nargs="?", help="your Worker URL, https://... (asked for if left out)")
     setup.add_argument("--new-keys", action="store_true", help="replace all three keys")
     secret = sub.add_parser("secret", help="print one key to stdout, for piping into wrangler")
     secret.add_argument("name", choices=sorted(SECRET_NAMES))
