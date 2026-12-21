@@ -1,0 +1,23 @@
+# secrets
+.env
+.env.*
+.dev.vars
+*.keystore
+*.jks
+local.properties
+# node / worker
+node_modules/
+.wrangler/
+dist/
+# python
+__pycache__/
+.venv/
+*.egg-info/
+.pytest_cache/
+# android
+.gradle/
+build/
+.idea/
+*.iml
+captures/
+.cxx/
