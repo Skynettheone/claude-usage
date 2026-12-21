@@ -63,7 +63,7 @@ every 10 min                  probes accounts itself               notifications
 |---|---|
 | `worker/` | Cloudflare Worker (TypeScript): stores laptop snapshots, probes accounts while the laptop is off, serves the phone |
 | `agent/` | `usage-widget` laptop helper (Python): pushes cswap's usage, pairs the phone, manages cloud-backup tokens |
-| `android/` | The app and widget (Kotlin, Jetpack Compose, Jetpack Glance) |
+| `android/` | The app and widget (Kotlin Multiplatform, Compose Multiplatform, Jetpack Glance) |
 | `docs/` | Design, design boards and the build plan |
 
 ## Privacy and safety
