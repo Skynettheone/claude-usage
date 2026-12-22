@@ -53,6 +53,7 @@ val NIGHT = QuietHours(LocalTime(0, 0), LocalTime(7, 0))
 class SettingsActions(
     val cloud: () -> Unit = {},
     val widgets: () -> Unit = {},
+    val order: () -> Unit = {},
     val pair: () -> Unit = {},
     val disconnect: () -> Unit = {},
     val log: () -> Unit = {},
@@ -120,15 +121,18 @@ fun SettingsScreen(
         }
     }
 
-    SectionTitle("App and widgets")
+    SectionTitle("App and widget")
     Group {
         val widget = settings.widget
-        ListRow("Accounts and order", { Icon(Icons.widget, 20.dp, Palette.muted) }, onClick = actions.widgets, detail = {
-            Detail(if (widget.ownOrder) "My order" else "Most usable first")
+        ListRow("Widget", { Icon(Icons.widget, 20.dp, Palette.muted) }, onClick = actions.widgets, detail = {
+            Detail("Look, layout and accounts")
         }, trailing = {
             val shown = accounts.count { it.alias !in widget.hidden }
             Value(if (shown == accounts.size) "All $shown" else "$shown of ${accounts.size}", chevron = true)
         })
+        ListRow("Account order", { Icon(Icons.order, 20.dp, Palette.muted) }, onClick = actions.order, detail = {
+            Detail(if (widget.ownOrder) "My order" else "Most usable first")
+        }, trailing = { Value("", chevron = true) })
         ListRow(
             "Numbers show", { Icon(Icons.percent, 20.dp, Palette.muted) },
             onClick = { onChange { it.copy(widget = it.widget.copy(showUsed = !it.widget.showUsed)) } },

@@ -52,6 +52,7 @@ import dev.owner.claudeusage.ui.settings.DisconnectScreen
 import dev.owner.claudeusage.ui.settings.NIGHT
 import dev.owner.claudeusage.ui.settings.SettingsActions
 import dev.owner.claudeusage.ui.settings.SettingsScreen
+import dev.owner.claudeusage.ui.settings.OrderScreen
 import dev.owner.claudeusage.ui.settings.WidgetScreen
 import dev.owner.claudeusage.ui.setup.ConnectScreen
 import dev.owner.claudeusage.ui.setup.ConnectedScreen
@@ -287,6 +288,9 @@ class ScreenshotTest {
             BarAction(Icons.plus, "Add widget") {},
         ) { WidgetScreen(busy.accounts, WidgetPrefs(hidden = setOf("delta"), opacity = 55), {}, soon, TimeZone.UTC) }
     }
+
+    @Test
+    fun order() = shoot("order") { Tabbed(Tab.Settings) { OrderScreen(busy.accounts, WidgetPrefs(ownOrder = true), {}, soon) } }
 
     @Test
     fun log() = shoot("log") {

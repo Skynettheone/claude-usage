@@ -29,6 +29,7 @@ sealed interface Place {
     data class Account(val alias: String) : Place
     data object Cloud : Place
     data object Widgets : Place
+    data object Order : Place
     data object Log : Place
     data object Disconnect : Place
 }

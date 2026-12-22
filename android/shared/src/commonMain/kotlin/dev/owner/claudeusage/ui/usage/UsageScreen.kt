@@ -307,10 +307,11 @@ private fun AccountCard(a: Account, laptopOff: Boolean, used: Boolean, now: Inst
 @Composable
 private fun Foot(a: Account, note: Note?, now: Instant, zone: TimeZone, onCloud: () -> Unit) {
     val login = a.loginExpiresAt?.takeIf { it > now }
-    if (note == null && login == null) return Spacer(Modifier.height(16.dp))
-    Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(1.dp).background(Palette.border))
+    if (note == null && login == null) return Spacer(Modifier.height(10.dp))
+    // The rows above have space of their own. With it, there is as much above the line as under it, and as at the top of the card.
+    Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(1.dp).background(Palette.border))
     val opens = if (note?.opensCloud == true) Modifier.clickable(role = Role.Button, onClick = onCloud) else Modifier
-    Row(Modifier.fillMaxWidth().then(opens).padding(vertical = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(opens).padding(vertical = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (note != null) {
             Icon(note.icon, 14.dp, note.color)
             Label(note.text, 12.sp, Modifier.weight(1f), color = note.color)

@@ -31,6 +31,7 @@ import dev.owner.claudeusage.ui.components.ToastLine
 import dev.owner.claudeusage.ui.log.LogScreen
 import dev.owner.claudeusage.ui.settings.CloudScreen
 import dev.owner.claudeusage.ui.settings.DisconnectScreen
+import dev.owner.claudeusage.ui.settings.OrderScreen
 import dev.owner.claudeusage.ui.settings.SettingsActions
 import dev.owner.claudeusage.ui.settings.SettingsScreen
 import dev.owner.claudeusage.ui.settings.WidgetScreen
@@ -92,33 +93,32 @@ fun GaugeApp(model: GaugeModel, phone: Phone) = GaugeTheme {
         }
         if (top != Place.Loading && top != Place.Setup) {
             val toast by model.toast.collectAsState()
-            BottomBar(rememberBar(top, model, phone, now), model::openTab, model::back, Modifier.align(Alignment.BottomCenter)) {
+            BottomBar(rememberBar(places, model, phone, now), model::openTab, model::back, Modifier.align(Alignment.BottomCenter)) {
                 ToastLine(toast, model::toastDone)
             }
         }
     }
 }
 
-/** The tabs, or the one thing the open page is for doing. */
+/** The one thing the open page is for doing. A page without one keeps the tabs, with the one it was opened from lit. */
 @Composable
-private fun rememberBar(place: Place, model: GaugeModel, phone: Phone, now: Instant): Bar {
+private fun rememberBar(places: List<Place>, model: GaugeModel, phone: Phone, now: Instant): Bar {
     val cached by model.cached.collectAsState()
     val refreshing by model.refreshing.collectAsState()
     val log by model.log.collectAsState()
     val snapshot = cached?.snapshot
+    val place = places.last()
     val refresh = BarAction(Icons.refresh, "Refresh", turning = refreshing, onClick = model::refresh)
     val action = when (place) {
         is Place.Account, Place.Cloud -> refresh
         Place.Widgets -> phone.addWidget?.let { BarAction(Icons.plus, "Add widget", onClick = it) }
         Place.Log -> BarAction(Icons.trash, "Clear", log.isNotEmpty(), onClick = model::clearLog)
         Place.Disconnect -> BarAction(Icons.unlink, "Disconnect", color = Palette.redText, onClick = model::disconnect)
-        is Place.Main -> {
-            val needsYou = remember(cached, now) { snapshot?.let { attention(it, now).isNotEmpty() } == true }
-            return Bar.Tabs(place.tab, needsYou)
-        }
-        Place.Loading, Place.Setup -> null
+        is Place.Main, Place.Order, Place.Loading, Place.Setup -> null
     }
-    return Bar.Actions(place.toString(), listOfNotNull(action))
+    val needsYou = remember(cached, now) { snapshot?.let { attention(it, now).isNotEmpty() } == true }
+    if (action != null) return Bar.Actions(place.toString(), listOf(action))
+    return Bar.Tabs((places.first() as? Place.Main)?.tab ?: Tab.Usage, needsYou)
 }
 
 @Composable
@@ -137,7 +137,7 @@ private fun Screen(place: Place, model: GaugeModel, phone: Phone, now: Instant) 
                 val actions = remember(model) {
                     UsageActions(
                         model::refresh, model::pairAgain, openAccount, { model.openTab(Tab.Alerts) }, openCloud,
-                        { model.open(Place.Widgets) }, model::dismiss, model::dismissProblem,
+                        { model.open(Place.Order) }, model::dismiss, model::dismissProblem,
                     )
                 }
                 UsageScreen(cached, refreshing, result, actions, now, settings = settings)
@@ -150,7 +150,7 @@ private fun Screen(place: Place, model: GaugeModel, phone: Phone, now: Instant) 
                 val log by model.log.collectAsState()
                 val actions = remember(model, phone) {
                     SettingsActions(
-                        openCloud, { model.open(Place.Widgets) }, model::pairAgain, { model.open(Place.Disconnect) },
+                        openCloud, { model.open(Place.Widgets) }, { model.open(Place.Order) }, model::pairAgain, { model.open(Place.Disconnect) },
                         { model.open(Place.Log) }, phone.allowNotifications, phone.allowBackground, phone.testNotification,
                     )
                 }
@@ -170,6 +170,7 @@ private fun Screen(place: Place, model: GaugeModel, phone: Phone, now: Instant) 
         }
         Place.Cloud -> CloudScreen(accounts, now)
         Place.Widgets -> WidgetScreen(accounts, settings.widget, { change -> model.change { it.copy(widget = change(it.widget)) } }, now)
+        Place.Order -> OrderScreen(accounts, settings.widget, { change -> model.change { it.copy(widget = change(it.widget)) } }, now)
         Place.Log -> {
             val log by model.log.collectAsState()
             LogScreen(log, now)

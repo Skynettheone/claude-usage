@@ -244,8 +244,6 @@ class AppTest {
         has("Refresh")
         model.open(Place.Cloud)
         has("Refresh")
-        model.open(Place.Widgets)
-        has()
         model.open(Place.Log)
         has("Clear")
         model.open(Place.Disconnect)
@@ -254,6 +252,18 @@ class AppTest {
         waitForIdle()
         onNodeWithContentDescription("Back").assertDoesNotExist()
         onNodeWithText("Usage").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a page without an action keeps the tabs, and its own tab leads back`() = runComposeUiTest {
+        start()
+        model.openTab(Tab.Settings)
+        model.open(Place.Order)
+        waitForIdle()
+        listOf("Usage", "Alerts").forEach { onNodeWithText(it).assertIsDisplayed() }
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+        onNodeWithText("Settings").assertIsSelected().performClick()
+        assertEquals(Place.Main(Tab.Settings), top)
     }
 
     @Test
@@ -281,7 +291,7 @@ class AppTest {
         firstIs("bravo", "alpha")
         onNodeWithText("40% used", useUnmergedTree = true).assertExists()
         onNodeWithText("My order").performScrollTo().performClick()
-        assertEquals(Place.Widgets, top)
+        assertEquals(Place.Order, top)
     }
 
     @Test
@@ -313,9 +323,8 @@ class AppTest {
     @Test
     fun `dragging an account makes it my order`() = runComposeUiTest {
         start()
-        model.open(Place.Widgets)
+        model.open(Place.Order)
         waitForIdle()
-        onNodeWithText("My order").performScrollTo()
         onNodeWithText("bravo").performTouchInput {
             down(centerRight - Offset(24.dp.toPx(), 0f))
             repeat(20) { moveBy(Offset(0f, -height * 1.4f / 20)) }
@@ -326,7 +335,15 @@ class AppTest {
         // It stays where it was dropped once it has settled.
         assertTrue(onNodeWithText("bravo").getBoundsInRoot().top < onNodeWithText("alpha").getBoundsInRoot().top)
         onNodeWithText("My order").performScrollTo().assertIsSelected()
-        onNodeWithText("alpha").performScrollTo().assertIsOn().performClick().assertIsOff()
+    }
+
+    @Test
+    fun `the widget leaves out an account that is switched off`() = runComposeUiTest {
+        start()
+        model.open(Place.Widgets)
+        waitForIdle()
+        scrollToEnd()
+        onNodeWithText("alpha").assertIsOn().performClick().assertIsOff()
         assertEquals(setOf("alpha"), settings.settings.value.widget.hidden)
     }
 
