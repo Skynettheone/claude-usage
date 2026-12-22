@@ -36,6 +36,7 @@ dependencies {
     implementation(libs.camera.compose)
     implementation(libs.camera.lifecycle)
     implementation(libs.datastore)
+    implementation(libs.glance.appwidget)
     implementation(libs.ktor.okhttp)
     implementation(libs.work)
     implementation(libs.zxing)

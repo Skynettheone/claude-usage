@@ -8,7 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
@@ -17,12 +20,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.owner.claudeusage.data.AppSettings
 import dev.owner.claudeusage.data.CachedSnapshot
 import dev.owner.claudeusage.data.HistoryEntry
+import dev.owner.claudeusage.data.LogEntry
+import dev.owner.claudeusage.data.LogKind
 import dev.owner.claudeusage.data.RefreshResult
 import dev.owner.claudeusage.data.WidgetPrefs
 import dev.owner.claudeusage.domain.Burn
@@ -32,9 +38,15 @@ import dev.owner.claudeusage.domain.Limit
 import dev.owner.claudeusage.domain.LimitKind
 import dev.owner.claudeusage.domain.NotifyPrefs
 import dev.owner.claudeusage.domain.Source
+import dev.owner.claudeusage.ui.PhoneState
+import dev.owner.claudeusage.ui.Toast
 import dev.owner.claudeusage.ui.alerts.AlertsScreen
-import dev.owner.claudeusage.ui.components.NavBar
+import dev.owner.claudeusage.ui.components.Bar
+import dev.owner.claudeusage.ui.components.BarAction
+import dev.owner.claudeusage.ui.components.BottomBar
 import dev.owner.claudeusage.ui.components.Tab
+import dev.owner.claudeusage.ui.components.ToastLine
+import dev.owner.claudeusage.ui.log.LogScreen
 import dev.owner.claudeusage.ui.settings.CloudScreen
 import dev.owner.claudeusage.ui.settings.DisconnectScreen
 import dev.owner.claudeusage.ui.settings.NIGHT
@@ -46,6 +58,7 @@ import dev.owner.claudeusage.ui.setup.ConnectedScreen
 import dev.owner.claudeusage.ui.setup.ManualScreen
 import dev.owner.claudeusage.ui.setup.ScanScreen
 import dev.owner.claudeusage.ui.theme.GaugeTheme
+import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Palette
 import dev.owner.claudeusage.ui.usage.DetailScreen
 import dev.owner.claudeusage.ui.usage.UsageActions
@@ -118,7 +131,13 @@ class ScreenshotTest {
     }
 
     @Test
-    fun scan() = shoot("scan") { ScanScreen({}, {}) {} }
+    fun scan() = shoot("scan") {
+        // Stands in for the camera's picture.
+        ScanScreen({}, {}) { Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF6B5A45), Color(0xFFB9AE9C), Color(0xFF3B4654))))) }
+    }
+
+    @Test
+    fun scanLargeText() = shoot("scan-large-text", 780, 1.3f) { ScanScreen({}, {}) {} }
 
     private val weekEnd = NOW + 5.days + 3.hours
 
@@ -132,10 +151,39 @@ class ScreenshotTest {
 
     private val soon = NOW + 2.minutes
 
+    @Test
+    fun plans() = shoot("plans", 1300) {
+        val all = listOf("Free", "Pro", "Max 20x", "Ultra", "Team", "Enterprise").mapIndexed { i, plan ->
+            account("account-$i", used(i * 10), used(i * 12)).copy(plan = plan, email = "account-$i@example.com", loginExpiresAt = NOW + 20.days)
+        }
+        Usage(CachedSnapshot(snapshot(*all.toTypedArray()), NOW))
+    }
+
     @Composable
     private fun Tabbed(tab: Tab, alert: Boolean = true, content: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
         content()
-        NavBar(tab, alert, {}, Modifier.align(Alignment.BottomCenter))
+        BottomBar(Bar.Tabs(tab, alert), {}, {}, Modifier.align(Alignment.BottomCenter))
+    }
+
+    @Composable
+    private fun Inner(vararg actions: BarAction, toast: Toast? = null, content: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
+        content()
+        BottomBar(Bar.Actions("page", actions.toList()), {}, {}, Modifier.align(Alignment.BottomCenter)) { ToastLine(toast) {} }
+    }
+
+    private val refresh = BarAction(Icons.refresh, "Refresh") {}
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun swipe() = runSkikoComposeUiTest(Size(824f, 1830f), Density(2f)) {
+        setContent { Box(Modifier.fillMaxSize().background(Palette.background).padding(top = 36.dp)) { GaugeTheme { Usage(CachedSnapshot(busy, NOW)) } } }
+        onNodeWithText("bravo login expires", substring = true).performTouchInput {
+            down(centerRight)
+            repeat(20) { moveBy(Offset(-9.dp.toPx(), 0f), 30) }
+        }
+        waitForIdle()
+        val file = File(System.getProperty("screens"), "swipe.png").apply { parentFile.mkdirs() }
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
     }
 
     @Composable
@@ -184,11 +232,11 @@ class ScreenshotTest {
 
     @Composable
     private fun Detail(alias: String, burn: Burn = this.burn) = DetailScreen(
-        busy.accounts.first { it.alias == alias }, "alpha", burn, NotifyPrefs(), {}, {}, {}, soon, TimeZone.UTC,
+        busy.accounts.first { it.alias == alias }, "alpha", burn, NotifyPrefs(), {}, {}, soon, TimeZone.UTC,
     )
 
     @Test
-    fun detail() = shoot("detail", 1300) { Detail("bravo") }
+    fun detail() = shoot("detail", 1300) { Inner(refresh) { Detail("bravo") } }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -221,23 +269,40 @@ class ScreenshotTest {
     fun alertsQuiet() = shoot("alerts-quiet") { Tabbed(Tab.Alerts, false) { AlertsScreen(snapshot(), emptyList(), {}, {}, soon, TimeZone.UTC) } }
 
     @Test
-    fun settings() = shoot("settings", 1400) {
-        Tabbed(Tab.Settings) { SettingsScreen(busy, AppSettings(), {}, SettingsActions(), soon) }
+    fun settings() = shoot("settings", 1750) {
+        Tabbed(Tab.Settings) { SettingsScreen(busy, AppSettings(), {}, SettingsActions(), soon, PhoneState(false, false), 2) }
     }
 
     @Test
-    fun settingsLargeText() = shoot("settings-large-text", 1750, 1.3f) {
+    fun settingsLargeText() = shoot("settings-large-text", 2000, 1.3f) {
         Tabbed(Tab.Settings) { SettingsScreen(busy, AppSettings(NotifyPrefs(emptySet(), NIGHT)), {}, SettingsActions(), soon) }
     }
 
     @Test
-    fun cloud() = shoot("cloud") { CloudScreen(busy.accounts, {}, soon) }
+    fun cloud() = shoot("cloud") { Inner(refresh) { CloudScreen(busy.accounts, soon) } }
 
     @Test
-    fun widget() = shoot("widget", 1000) { WidgetScreen(busy.accounts, WidgetPrefs(hidden = setOf("delta")), {}, {}, soon) }
+    fun widget() = shoot("widget", 1750) {
+        Inner(
+            BarAction(Icons.plus, "Add widget") {},
+        ) { WidgetScreen(busy.accounts, WidgetPrefs(hidden = setOf("delta"), opacity = 55), {}, soon, TimeZone.UTC) }
+    }
 
     @Test
-    fun disconnect() = shoot("disconnect") { DisconnectScreen({}, {}) }
+    fun log() = shoot("log") {
+        val entries = listOf(
+            LogEntry(NOW - 1.minutes, LogKind.Refresh, "Refreshed", "By hand, 4 accounts from the laptop"),
+            LogEntry(NOW - 2.minutes, LogKind.Alert, "bravo login expires in 2 days", "Dismissed"),
+            LogEntry(NOW - 40.minutes, LogKind.Setting, "Accounts in my order"),
+            LogEntry(NOW - 3.hours, LogKind.Notification, "alpha is fresh again"),
+            LogEntry(NOW - 14.hours, LogKind.Failure, "No internet", "In the background"),
+            LogEntry(NOW - 2.days, LogKind.Connection, "Paired"),
+        )
+        Inner(BarAction(Icons.trash, "Clear") {}, toast = Toast("Log cleared") {}) { LogScreen(entries, soon, TimeZone.UTC) }
+    }
+
+    @Test
+    fun disconnect() = shoot("disconnect") { Inner(BarAction(Icons.unlink, "Disconnect", color = Palette.redText) {}) { DisconnectScreen() } }
 
     @Test
     fun checking() = shoot("connect-checking") { ConnectScreen(null, checking = true, {}, {}) }

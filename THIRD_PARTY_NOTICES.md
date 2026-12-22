@@ -25,3 +25,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+The app bundles two typefaces under the [SIL Open Font License 1.1](https://openfontlicense.org): **Inter** ([rsms/inter](https://github.com/rsms/inter)) and a subset of **JetBrains Mono** ([JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono), Copyright 2020 The JetBrains Mono Project Authors).
+
+The Claude name and the Claude mark belong to Anthropic. This project is not made or endorsed by Anthropic.

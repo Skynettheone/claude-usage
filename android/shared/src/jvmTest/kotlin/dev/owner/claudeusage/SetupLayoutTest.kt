@@ -52,9 +52,11 @@ class SetupLayoutTest {
         val lines = listOf(
             "On the laptop, run", "usage-widget pair", "Scan the code it shows", "It carries your private link and key",
         ).map { bounds(it) }
-        assertEquals(1, lines.map { it.left }.distinct().size, "text edges ${lines.map { it.left }}")
-        val within = lines[1].top - lines[0].bottom
-        val between = lines[2].top - lines[1].bottom
+        // The command's background, not its letters, is what lines up.
+        val edges = lines.mapIndexed { i, it -> if (i == 1) it.left - 7.dp else it.left }
+        assertEquals(1, edges.distinct().size, "text edges $edges")
+        val within = lines[1].top - 3.dp - lines[0].bottom
+        val between = lines[2].top - lines[1].bottom - 3.dp
         assertTrue(between >= within * 5, "rows are $between apart, lines $within")
     }
 
@@ -76,7 +78,7 @@ class SetupLayoutTest {
             val box = onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
             assertEquals(title.left, box.left, "the $name box lines up with its name")
             assertEquals(20.dp, title.left, "$name sits on the page edge")
-            assertEquals(box.right, bounds(command).right, "the $name command ends where its box does")
+            assertEquals(box.right, bounds(command).right + 7.dp, "the $name command ends where its box does")
             assertEquals(60.dp, box.height, "$name box and the gap above it")
         }
     }

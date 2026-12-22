@@ -1,5 +1,13 @@
 package dev.owner.claudeusage.ui.setup
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,13 +20,16 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,16 +37,24 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -43,15 +62,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import dev.owner.claudeusage.domain.Account
 import dev.owner.claudeusage.domain.CloudBackup
 import dev.owner.claudeusage.domain.OrderMode
 import dev.owner.claudeusage.domain.UsageSnapshot
 import dev.owner.claudeusage.domain.bindingPct
 import dev.owner.claudeusage.domain.orderAccounts
+import dev.owner.claudeusage.ui.components.Bar
+import dev.owner.claudeusage.ui.components.BarAction
+import dev.owner.claudeusage.ui.components.BottomBar
 import dev.owner.claudeusage.ui.components.Command
 import dev.owner.claudeusage.ui.components.Detail
 import dev.owner.claudeusage.ui.components.Group
@@ -64,8 +88,10 @@ import dev.owner.claudeusage.ui.theme.Heading
 import dev.owner.claudeusage.ui.theme.Icon
 import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Label
+import dev.owner.claudeusage.ui.theme.Motion
 import dev.owner.claudeusage.ui.theme.Palette
 import dev.owner.claudeusage.ui.theme.textStyle
+import kotlin.math.abs
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -78,7 +104,7 @@ fun ConnectScreen(
     onManual: () -> Unit,
     onCancel: (() -> Unit)? = null,
 ) = SetupPage(
-    Icons.spark, Palette.spark,
+    { LinkMark(if (checking) Link.Trying else Link.Open) },
     title = "Connect to\nyour laptop",
     text = "Pair once. After that the app and widgets stay current, even when the laptop is off.",
     status = {
@@ -99,18 +125,98 @@ fun ConnectScreen(
     }
 }
 
-/** The camera view, in the one box on the page. */
+private val Shade = Color(0xB308090A)
+private val FrameCorner = 28.dp
+
+/** The whole screen is the camera, darkened around the square the code goes in. The bar holds the light and the way to type instead. */
 @Composable
-fun ScanScreen(onManual: () -> Unit, onBack: () -> Unit, viewfinder: @Composable () -> Unit) = SetupPage(
-    Icons.scan, Palette.text,
-    title = "Scan the code",
-    text = "Run usage-widget pair on the laptop and point the phone at the code.",
-    buttons = {
-        SecondaryButton("Enter link and key instead", onManual)
-        SecondaryButton("Back", onBack)
-    },
-) {
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(20.dp)).background(Palette.card)) { viewfinder() }
+fun ScanScreen(onManual: () -> Unit, onBack: () -> Unit, viewfinder: @Composable (torch: Boolean) -> Unit) {
+    var torch by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background)) {
+        viewfinder(torch)
+        val side = minOf(maxWidth - 96.dp, maxHeight * 0.42f, 320.dp)
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f).background(Shade).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .padding(horizontal = 32.dp).padding(bottom = 32.dp),
+                Arrangement.Bottom,
+                Alignment.CenterHorizontally,
+            ) {
+                Heading("Scan the code")
+                Label(
+                    "On the laptop, run this and point the phone at the code it shows.", 15.sp, Modifier.padding(top = 10.dp, bottom = 12.dp),
+                    color = Palette.soft, lineHeight = 1.5.em, align = TextAlign.Center,
+                )
+                Command("usage-widget pair")
+            }
+            // Above the shade around it, which would cover half of each bracket.
+            Row(Modifier.fillMaxWidth().height(side).zIndex(1f)) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(Shade))
+                Frame(Modifier.size(side).zIndex(1f))
+                Box(Modifier.weight(1f).fillMaxHeight().background(Shade))
+            }
+            Box(Modifier.fillMaxWidth().weight(1.15f).background(Shade))
+        }
+        val actions = Bar.Actions(
+            "scan",
+            listOf(
+                BarAction(Icons.torch, "Light", on = torch) { torch = !torch },
+                BarAction(Icons.keyboard, "Type it instead", onClick = onManual),
+            ),
+        )
+        BottomBar(actions, {}, onBack, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** The clear square, with a bracket in each corner that closes in as the camera opens. */
+@Composable
+private fun Frame(modifier: Modifier) {
+    val open = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { open.animateTo(1f, tween(500, easing = Motion.ease)) }
+    Canvas(modifier) {
+        val round = CornerRadius(FrameCorner.toPx())
+        val hole = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), round)) }
+        drawPath(Path().apply { op(Path().apply { addRect(Rect(Offset.Zero, size)) }, hole, PathOperation.Difference) }, Shade)
+        val out = (1f - open.value) * 18.dp.toPx()
+        val r = round.x
+        val arm = 20.dp.toPx()
+        val line = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+        for ((right, down) in listOf(false to false, true to false, false to true, true to true)) {
+            val sx = if (right) -1f else 1f
+            val sy = if (down) -1f else 1f
+            val x = if (right) size.width + out else -out
+            val y = if (down) size.height + out else -out
+            val bracket = Path().apply {
+                moveTo(x, y + sy * (r + arm))
+                lineTo(x, y + sy * r)
+                quadraticTo(x, y, x + sx * r, y)
+                lineTo(x + sx * (r + arm), y)
+            }
+            drawPath(bracket, Palette.text, open.value, line)
+        }
+    }
+}
+
+private enum class Link { Open, Trying, Made }
+
+/** The laptop and the phone, and how far they are from being joined. */
+@Composable
+private fun LinkMark(link: Link) {
+    val made = link == Link.Made
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.laptop, 30.dp, Palette.text)
+        val run = if (link == Link.Trying) rememberInfiniteTransition().animateFloat(-1f, 5f, infiniteRepeatable(tween(1100, easing = LinearEasing))) else null
+        val joined by animateFloatAsState(if (made) 1f else 0f, Motion.glide())
+        Canvas(Modifier.size(52.dp, 6.dp)) {
+            val r = 2.dp.toPx()
+            for (i in 0..4) {
+                val near = run?.let { (1f - abs(it.value - i)).coerceIn(0f, 1f) } ?: 0f
+                val color = lerp(lerp(Palette.faint, Palette.text, near), Palette.greenText, joined)
+                drawCircle(color, r + near * r / 2, Offset(r * 1.5f + i * (size.width - 3 * r) / 4, size.height / 2))
+            }
+        }
+        Icon(Icons.phone, 28.dp, if (made) Palette.greenText else Palette.text)
+    }
 }
 
 /** The typed fallback for a phone that can't scan. */
@@ -125,7 +231,7 @@ fun ManualScreen(
     // Not saved across process death: it's a secret.
     var key by remember { mutableStateOf("") }
     SetupPage(
-        Icons.spark, Palette.spark,
+        { LinkMark(if (checking) Link.Trying else Link.Open) },
         title = "Enter link and key",
         text = "Both come from the laptop. Run each command there and paste what it shows.",
         status = { if (error != null) StatusLine(error, Palette.redText) },
@@ -156,7 +262,7 @@ fun ConnectedScreen(
 ) {
     val accounts = orderAccounts(snapshot.accounts, OrderMode.MostUsable, emptySet(), now)
     SetupPage(
-        Icons.connected, Palette.greenText,
+        { LinkMark(Link.Made) },
         title = "Connected",
         text = when (accounts.size) {
             0 -> "No accounts yet. Add one in cswap on the laptop and it appears here within 10 minutes."
@@ -203,8 +309,7 @@ private fun AccountRow(a: Account) = ListRow(
 /** The layout every setup screen shares, spacing included. Scrolls when the content is taller than the screen. */
 @Composable
 internal fun SetupPage(
-    icon: ImageVector,
-    iconTint: Color,
+    mark: @Composable () -> Unit,
     title: String,
     text: String,
     status: @Composable ColumnScope.() -> Unit = {},
@@ -215,7 +320,7 @@ internal fun SetupPage(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
             .padding(start = 20.dp, top = 48.dp, end = 20.dp, bottom = 32.dp),
     ) {
-        Icon(icon, 32.dp, iconTint)
+        mark()
         Heading(title, Modifier.padding(top = 28.dp, bottom = 10.dp))
         Label(text, 15.sp, color = Palette.muted, lineHeight = 1.5.em)
         Spacer(Modifier.height(32.dp))
@@ -250,7 +355,7 @@ private fun Field(
     val focused by interactions.collectIsFocusedAsState()
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Label(name, 15.sp, weight = FontWeight.Medium)
-        Command(command, 12.sp, Palette.muted)
+        Command(command, 11.5.sp, Palette.muted)
     }
     BasicTextField(
         value, onChange,

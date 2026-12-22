@@ -1,15 +1,15 @@
 package dev.owner.claudeusage.domain
 
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 
 private val STALE_AFTER = 6.hours
 private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -39,6 +39,11 @@ fun formatMoment(at: Instant, now: Instant, zone: TimeZone): String {
     return "$day, ${then.time.hhmm()}"
 }
 
+/** "09:26:03", for the log. */
+fun formatClock(at: Instant, zone: TimeZone): String = at.toLocalDateTime(zone).time.let { t ->
+    listOf(t.hour, t.minute, t.second).joinToString(":") { it.toString().padStart(2, '0') }
+}
+
 /** "05:30" today, "Dec 27" on another day, "probably reset" once passed, "idle" with no window open. */
 fun formatReset(resetsAt: Instant?, now: Instant, zone: TimeZone): String {
     if (resetsAt == null) return "idle"
@@ -63,6 +68,9 @@ fun formatCountdown(until: Instant, now: Instant): String {
 
 /** Old enough for the widget to show its age in amber. */
 fun isStale(fetchedAt: Instant, now: Instant): Boolean = now - fetchedAt > STALE_AFTER
+
+/** "Dec 23". */
+fun formatDay(at: Instant, zone: TimeZone): String = at.toLocalDateTime(zone).date.monthDay()
 
 private fun LocalDate.monthDay() = "${MONTHS[month.number - 1]} $day"
 

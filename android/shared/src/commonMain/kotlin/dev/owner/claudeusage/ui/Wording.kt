@@ -8,15 +8,18 @@ import dev.owner.claudeusage.domain.CloudBackup
 import dev.owner.claudeusage.domain.Event
 import dev.owner.claudeusage.domain.LimitKind
 import dev.owner.claudeusage.domain.Source
+import dev.owner.claudeusage.domain.UsageSnapshot
+import dev.owner.claudeusage.domain.bestAccount
 import dev.owner.claudeusage.domain.formatMoment
 import dev.owner.claudeusage.domain.formatReset
+import dev.owner.claudeusage.domain.isUsable
 import dev.owner.claudeusage.domain.pointsAhead
 import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Palette
-import kotlinx.datetime.TimeZone
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 
 /** How an alert or a past event reads, wherever it is shown. */
 class Wording(val icon: ImageVector, val tint: Color, val title: String, val text: String = "")
@@ -43,7 +46,7 @@ fun Attention.wording(best: String?, now: Instant, zone: TimeZone): Wording = wh
 }
 
 private fun signIn(email: String?) =
-    if (email == null) "Sign in to it again with cswap login on the laptop." else "On the laptop, run cswap login $email"
+    if (email == null) "Sign in to it again with `cswap login` on the laptop." else "On the laptop, run\n`cswap login $email`"
 
 fun Event.wording(): Wording = when (this) {
     is Event.UsableAgain -> Wording(Icons.fresh, Palette.greenText, "$alias was usable again")
@@ -57,18 +60,60 @@ fun Event.wording(): Wording = when (this) {
     is Event.TokenRejected -> Wording(Icons.cloud, Palette.amberText, "$alias backup token was refused")
 }
 
-/** The one line under an account's bars, when there is something to say. [laptopOff] is when old numbers matter. */
-class Note(val text: String, val color: Color, val opensCloud: Boolean = false)
+/** What a notification says about one event, or null for those that only go in the history. */
+fun Event.notification(snapshot: UsageSnapshot, now: Instant, zone: TimeZone): Wording? {
+    fun left(alias: String, kind: LimitKind?): String? {
+        val limit = kind?.let { k -> snapshot.accounts.find { it.alias == alias }?.limits?.get(k) } ?: return null
+        val until = limit.resetsAt?.takeIf { it > now }?.let { " until ${formatReset(it, now, zone)}" }.orEmpty()
+        return "${(100 - limit.pct).coerceAtLeast(0.0).roundToInt()}% left$until."
+    }
+    val words = wording()
+    return when (this) {
+        is Event.UsableAgain -> Wording(
+            words.icon, words.tint, "$alias is fresh again", listOfNotNull(kind?.let { "${it.label} reset." }, left(alias, kind)).joinToString(" "),
+        )
+        is Event.Past90 -> Wording(words.icon, words.tint, "$alias passed 90% of ${kind.label}", left(alias, kind).orEmpty())
+        is Event.RunningOutEarly -> {
+            val best = bestAccount(snapshot.accounts, now)?.alias?.takeIf { it != alias }
+            Wording(
+                words.icon, words.tint, outAt?.takeIf { it > now }?.let { "$alias will run out ~${formatReset(it, now, zone)}" } ?: "$alias is running out early",
+                "7d is at ${pct.roundToInt()}%${resetsAt?.let { " with ${longSpan(it - now)} left" }.orEmpty()}." +
+                    best?.let { " $it has the most room." }.orEmpty(),
+            )
+        }
+        is Event.LoginExpiring -> Wording(
+            words.icon, words.tint, "$alias login expires in ${longSpan(expiresAt - now)}", signIn(snapshot.accounts.find { it.alias == alias }?.email).replace("`", "").replace("\n", " "),
+        )
+        is Event.Reset, is Event.SourceChanged, is Event.TokenRejected -> null
+    }
+}
+
+/** Whose event it is, for the screen a tap opens. */
+val Event.alias: String?
+    get() = when (this) {
+        is Event.UsableAgain -> alias
+        is Event.Past90 -> alias
+        is Event.RunningOutEarly -> alias
+        is Event.LoginExpiring -> alias
+        is Event.Reset -> alias
+        is Event.TokenRejected -> alias
+        is Event.SourceChanged -> null
+    }
+
+/** The line at the foot of an account's card: the first thing worth saying. [laptopOff] is when old numbers matter. */
+class Note(val text: String, val color: Color, val icon: ImageVector = Icons.warning, val opensCloud: Boolean = false)
 
 fun note(a: Account, laptopOff: Boolean, now: Instant): Note? {
     val expires = a.loginExpiresAt
     val ahead = a.limits.sevenDay?.let(::pointsAhead)
     return when {
         expires != null && expires <= now -> Note("Login expired, so these numbers are old", Palette.redText)
-        a.cloudBackup == CloudBackup.TokenInvalid -> Note("Cloud backup needs a new token", Palette.amberText, true)
+        a.cloudBackup == CloudBackup.TokenInvalid -> Note("Cloud backup needs a new token", Palette.amberText, opensCloud = true)
         laptopOff && a.source == Source.Laptop && a.cloudBackup == CloudBackup.None ->
-            Note("No cloud backup, last laptop numbers", Palette.amberText, true)
+            Note("No cloud backup, last laptop numbers", Palette.amberText, opensCloud = true)
         ahead != null -> Note("7d is $ahead points ahead of pace", Palette.amberText)
+        a.limits.fiveHour == null && a.limits.sevenDay != null -> Note("No 5h limit on this plan", Palette.muted, Icons.info)
+        a.limits.sevenDay?.expectedPct != null && isUsable(a, now) -> Note("On pace on every limit", Palette.muted, Icons.trend)
         else -> null
     }
 }

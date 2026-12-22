@@ -2,10 +2,6 @@ package dev.owner.claudeusage.ui.usage
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,20 +23,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Measured
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.owner.claudeusage.data.AppSettings
 import dev.owner.claudeusage.data.CachedSnapshot
 import dev.owner.claudeusage.data.RefreshResult
 import dev.owner.claudeusage.domain.Account
@@ -48,13 +47,13 @@ import dev.owner.claudeusage.domain.CloudBackup
 import dev.owner.claudeusage.domain.Limit
 import dev.owner.claudeusage.domain.LimitKind
 import dev.owner.claudeusage.domain.NextChange
-import dev.owner.claudeusage.domain.OrderMode
 import dev.owner.claudeusage.domain.Source
 import dev.owner.claudeusage.domain.attention
 import dev.owner.claudeusage.domain.bestAccount
 import dev.owner.claudeusage.domain.bindingPct
 import dev.owner.claudeusage.domain.formatAge
 import dev.owner.claudeusage.domain.formatCountdown
+import dev.owner.claudeusage.domain.formatDay
 import dev.owner.claudeusage.domain.formatMoment
 import dev.owner.claudeusage.domain.formatReset
 import dev.owner.claudeusage.domain.formatSpan
@@ -64,7 +63,9 @@ import dev.owner.claudeusage.domain.laptopOffId
 import dev.owner.claudeusage.domain.nextToFree
 import dev.owner.claudeusage.domain.orderAccounts
 import dev.owner.claudeusage.domain.tileKey
+import dev.owner.claudeusage.ui.Note
 import dev.owner.claudeusage.ui.components.Card
+import dev.owner.claudeusage.ui.components.Chip
 import dev.owner.claudeusage.ui.components.Command
 import dev.owner.claudeusage.ui.components.Detail
 import dev.owner.claudeusage.ui.components.IconButton
@@ -74,6 +75,7 @@ import dev.owner.claudeusage.ui.components.PullToRefresh
 import dev.owner.claudeusage.ui.components.SectionTitle
 import dev.owner.claudeusage.ui.components.UsageBar
 import dev.owner.claudeusage.ui.components.UsageMark
+import dev.owner.claudeusage.ui.components.rememberTurn
 import dev.owner.claudeusage.ui.components.wide
 import dev.owner.claudeusage.ui.note
 import dev.owner.claudeusage.ui.theme.Icon
@@ -83,6 +85,7 @@ import dev.owner.claudeusage.ui.theme.Palette
 import dev.owner.claudeusage.ui.theme.Reveal
 import dev.owner.claudeusage.ui.wording
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 
@@ -93,7 +96,8 @@ class UsageActions(
     val account: (alias: String) -> Unit = {},
     val alerts: () -> Unit = {},
     val cloud: () -> Unit = {},
-    val dismiss: (id: String) -> Unit = {},
+    val order: () -> Unit = {},
+    val dismiss: (id: String, title: String) -> Unit = { _, _ -> },
     val dismissProblem: () -> Unit = {},
 )
 
@@ -106,7 +110,7 @@ fun UsageScreen(
     actions: UsageActions,
     now: Instant,
     zone: TimeZone = TimeZone.currentSystemDefault(),
-    dismissed: Set<String> = emptySet(),
+    settings: AppSettings = AppSettings(),
 ) = PullToRefresh(actions.refresh) {
     Page(
         "Claude usage",
@@ -114,6 +118,8 @@ fun UsageScreen(
         below = { if (cached != null) Age(cached, refreshing, now) },
     ) {
         val snapshot = cached?.snapshot
+        val dismissed = settings.dismissed
+        val used = settings.widget.showUsed
         val off = snapshot?.let { laptopOffFor(it, now) }
         val gap = Modifier.padding(top = 10.dp)
         Column(Modifier.padding(top = 14.dp)) {
@@ -125,26 +131,35 @@ fun UsageScreen(
             } else {
                 Reveal(off?.takeIf { laptopOffId(snapshot) !in dismissed }) {
                     Box(gap) {
+                        val title = "Laptop off for ${formatSpan(it)}"
                         Notice(
-                            Icons.laptop, Palette.blueText, "Laptop off for ${formatSpan(it)}",
+                            Icons.laptop, Palette.blueText, title,
                             if (snapshot.accounts.any { a -> a.source == Source.Cloud }) "The cloud is checking your accounts instead."
                             else "No account has cloud backup, so these are the last laptop numbers.",
-                            onSwipe = { actions.dismiss(laptopOffId(snapshot)) },
+                            onSwipe = { actions.dismiss(laptopOffId(snapshot), title) },
                         )
                     }
                 }
-                Box(gap) { BestNow(snapshot.accounts, now, zone, actions.account) }
+                Box(gap) { BestNow(snapshot.accounts, used, now, zone, actions.account) }
                 // An account that runs out early says so on its own card below.
                 val needs = attention(snapshot, now).filter { it !is Attention.RunsOut && it.id !in dismissed }
                 Reveal(needs.ifEmpty { null }) { Box(gap) { NeedsYou(it, now, zone, actions) } }
             }
         }
         if (snapshot != null && snapshot.accounts.isNotEmpty()) {
-            SectionTitle("Accounts") { Label("Most usable first", 13.sp, color = Palette.muted) }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                orderAccounts(snapshot.accounts, OrderMode.MostUsable, emptySet(), now).forEach {
+            SectionTitle("Accounts") {
+                // Says how the list is sorted, and leads to where that is chosen.
+                Label(
+                    if (settings.widget.ownOrder) "My order" else "Most usable first", 13.sp,
+                    Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = actions.order).padding(horizontal = 12.dp, vertical = 6.dp)
+                        .offset(x = 12.dp),
+                    color = Palette.muted,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                orderAccounts(snapshot.accounts, settings.widget.mode, emptySet(), now).forEach {
                     // Keeps each account's gauges its own when the order changes.
-                    key(it.alias) { AccountCard(it, off != null, now, zone, { actions.account(it.alias) }, actions.cloud) }
+                    key(it.alias) { AccountCard(it, off != null, used, now, zone, { actions.account(it.alias) }, actions.cloud) }
                 }
             }
             Legend(snapshot.accounts)
@@ -154,17 +169,7 @@ fun UsageScreen(
 
 @Composable
 private fun RefreshButton(refreshing: Boolean, onRefresh: () -> Unit) {
-    val angle = remember { Animatable(0f) }
-    LaunchedEffect(refreshing) {
-        if (refreshing) {
-            angle.snapTo(0f)
-            angle.animateTo(360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
-        } else if (angle.value > 0f) {
-            // Finishes the turn it is on instead of snapping upright.
-            angle.animateTo(360f, tween(450, easing = LinearOutSlowInEasing))
-            angle.snapTo(0f)
-        }
-    }
+    val angle = rememberTurn(refreshing)
     val turn = Modifier.graphicsLayer { rotationZ = angle.value }
     // The arrow itself ends on the page edge, above the cards' right side; its touch area reaches past it.
     IconButton(Icons.refresh, "Refresh", onRefresh, Modifier.offset(x = 15.dp), enabled = !refreshing, iconModifier = turn)
@@ -222,14 +227,14 @@ private fun NoAccounts() = Card {
 
 /** The answer the app exists for: which account to use, or when the next one is back. */
 @Composable
-private fun BestNow(accounts: List<Account>, now: Instant, zone: TimeZone, onOpen: (String) -> Unit) {
+private fun BestNow(accounts: List<Account>, used: Boolean, now: Instant, zone: TimeZone, onOpen: (String) -> Unit) {
     val best = bestAccount(accounts, now)
     if (best != null) {
         val key = tileKey(best, now)!!
         Card(fill = Palette.greenCard, edge = Palette.greenEdge, onClick = { onOpen(best.alias) }) {
             Headline(
-                "Best now", best.alias, "${key.pctLeft.roundToInt()}%",
-                "left of ${key.kind.label}" + (key.next as? NextChange.Resets)?.let {
+                "Best now", best.alias, "${(if (used) 100 - key.pctLeft else key.pctLeft).roundToInt()}%",
+                "${if (used) "used" else "left"} of ${key.kind.label}" + (key.next as? NextChange.Resets)?.let {
                     val at = formatReset(it.at, now, zone)
                     if (it.at <= now) ", $at" else ", resets $at"
                 }.orEmpty(),
@@ -270,38 +275,56 @@ private fun NeedsYou(needs: List<Attention>, now: Instant, zone: TimeZone, actio
         words.icon, words.tint, words.title, words.text,
         if (more > 0) "$more more in Alerts" else null,
         if (more > 0) actions.alerts else { { actions.account(first.alias) } },
-        onSwipe = { actions.dismiss(first.id) },
+        onSwipe = { actions.dismiss(first.id, words.title) },
     )
 }
 
 @Composable
-private fun AccountCard(a: Account, laptopOff: Boolean, now: Instant, zone: TimeZone, onOpen: () -> Unit, onCloud: () -> Unit) {
+private fun AccountCard(a: Account, laptopOff: Boolean, used: Boolean, now: Instant, zone: TimeZone, onOpen: () -> Unit, onCloud: () -> Unit) {
     val old = laptopOff && a.source == Source.Laptop && a.cloudBackup != CloudBackup.Ready
-    Card(onClick = onOpen) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                UsageMark(bindingPct(a), old)
+    Card(padding = PaddingValues(start = 16.dp, top = 18.dp, end = 16.dp), onClick = onOpen) {
+        // The name, its plan and its state stand on one line, with the gauge and the plan centred on the letters rather than on the row.
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+            val middle = with(LocalDensity.current) { 5.5.sp.roundToPx() }
+            val centred = { it: Measured -> it.measuredHeight / 2 + middle }
+            Row(Modifier.weight(1f).alignByBaseline(), Arrangement.spacedBy(10.dp)) {
+                UsageMark(bindingPct(a), old, Modifier.alignBy(centred))
                 val color = if (old) Palette.muted else Palette.text
-                Label(a.alias, 16.sp, Modifier.weight(1f, fill = false), FontWeight.SemiBold, color, maxLines = 1)
-                if (a.plan != null) Label(a.plan, 13.sp, color = Palette.muted, maxLines = 1)
+                Label(a.alias, 16.sp, Modifier.weight(1f, fill = false).alignByBaseline(), FontWeight.SemiBold, color, maxLines = 1)
+                if (a.plan != null) Chip(a.plan, Modifier.alignBy(centred))
             }
-            Standing(a, old, now, zone)
+            Standing(a, old, used, now, zone, Modifier.alignByBaseline())
         }
-        Spacer(Modifier.height(10.dp))
+        // Under the name, past the mark in front of it.
+        if (a.email != null) Label(a.email, 13.sp, Modifier.padding(start = 26.dp, top = 4.dp), color = Palette.muted, maxLines = 1)
+        Spacer(Modifier.height(14.dp))
         LimitRows(a, old, now, zone)
-        note(a, laptopOff, now)?.let { note ->
-            val opens = if (note.opensCloud) Modifier.clickable(role = Role.Button, onClick = onCloud).heightIn(min = 40.dp) else Modifier
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp).then(opens), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                Label(note.text, 13.sp, Modifier.weight(1f), color = note.color)
-                if (note.opensCloud) Icon(Icons.chevronRight, 16.dp, note.color)
-            }
+        Foot(a, note(a, laptopOff, now), now, zone, onCloud)
+    }
+}
+
+/** Below a hairline: how the account is doing, and how long its login lasts. */
+@Composable
+private fun Foot(a: Account, note: Note?, now: Instant, zone: TimeZone, onCloud: () -> Unit) {
+    val login = a.loginExpiresAt?.takeIf { it > now }
+    if (note == null && login == null) return Spacer(Modifier.height(16.dp))
+    Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(1.dp).background(Palette.border))
+    val opens = if (note?.opensCloud == true) Modifier.clickable(role = Role.Button, onClick = onCloud) else Modifier
+    Row(Modifier.fillMaxWidth().then(opens).padding(vertical = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (note != null) {
+            Icon(note.icon, 14.dp, note.color)
+            Label(note.text, 12.sp, Modifier.weight(1f), color = note.color)
+        } else Spacer(Modifier.weight(1f))
+        if (note?.opensCloud == true) Icon(Icons.chevronRight, 14.dp, note.color)
+        else if (login != null) {
+            Label("Login to ${formatDay(login, zone)}", 12.sp, color = if (login - now < 3.days) Palette.amberText else Palette.muted, maxLines = 1)
         }
     }
 }
 
 /** The one thing to know about an account, opposite its name. */
 @Composable
-private fun Standing(a: Account, old: Boolean, now: Instant, zone: TimeZone) {
+private fun Standing(a: Account, old: Boolean, used: Boolean, now: Instant, zone: TimeZone, modifier: Modifier) {
     val key = tileKey(a, now)
     val next = key?.next
     val (text, color) = when {
@@ -310,10 +333,10 @@ private fun Standing(a: Account, old: Boolean, now: Instant, zone: TimeZone) {
         next is NextChange.UsableAgain ->
             (if (next.at <= now) "Probably back" else "Back ${formatReset(next.at, now, zone)}") to Palette.redText
         next is NextChange.RunsOut && next.at > now -> "Out ~${formatReset(next.at, now, zone)}" to Palette.amberText
-        key.pctLeft <= 10 -> "${key.pctLeft.roundToInt()}% left" to Palette.redText
-        else -> "${key.pctLeft.roundToInt()}% left" to Palette.muted
+        else -> (if (used) "${(100 - key.pctLeft).roundToInt()}% used" else "${key.pctLeft.roundToInt()}% left") to
+            (if (key.pctLeft <= 10) Palette.redText else Palette.muted)
     }
-    Label(text, 14.sp, weight = FontWeight.Medium, color = color, maxLines = 1, tabular = true)
+    Label(text, 14.sp, modifier, FontWeight.Medium, color, maxLines = 1, tabular = true)
 }
 
 @Composable
@@ -327,7 +350,7 @@ private fun LimitRows(a: Account, old: Boolean, now: Instant, zone: TimeZone) {
 
 @Composable
 private fun LimitRow(kind: LimitKind, limit: Limit, resets: String, resetWidth: Dp, old: Boolean) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
         Label(kind.label, 13.sp, Modifier.width(46.sp.wide()), color = Palette.muted, maxLines = 1)
         UsageBar(limit.pct, Modifier.weight(1f), limit.expectedPct.takeIf { kind != LimitKind.FiveHour }, old)
         Label(

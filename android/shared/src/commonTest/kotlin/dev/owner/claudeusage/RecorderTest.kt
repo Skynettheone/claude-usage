@@ -11,9 +11,7 @@ import dev.owner.claudeusage.domain.Limit
 import dev.owner.claudeusage.domain.LimitKind
 import dev.owner.claudeusage.domain.NotifyKind
 import dev.owner.claudeusage.domain.NotifyPrefs
-import kotlinx.coroutines.test.runTest
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
+import dev.owner.claudeusage.domain.UsageJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -21,6 +19,9 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 
 class RecorderTest {
     private fun week(pct: Int, at: Instant, resetsAt: Instant? = NOW + 5.days) =
@@ -100,6 +101,15 @@ class RecorderTest {
         val logged = recorder.record(week(80, NOW), week(92, NOW), NOW).single()
         assertEquals(false, logged.notify)
         assertEquals(1, recorder.records.value.events.size)
+    }
+
+    @Test
+    fun `a see-through widget from an older version stays see-through`() {
+        val old = UsageJson.decodeFromString<AppSettings>("""{"widget":{"seeThrough":true}}""")
+        assertEquals(55, old.widget.opacity)
+        assertEquals(100, UsageJson.decodeFromString<AppSettings>("{}").widget.opacity)
+        val solid = UsageJson.encodeToString(old.copy(widget = old.widget.copy(opacity = 100)))
+        assertEquals(100, UsageJson.decodeFromString<AppSettings>(solid).widget.opacity)
     }
 
     @Test

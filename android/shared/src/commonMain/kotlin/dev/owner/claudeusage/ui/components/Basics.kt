@@ -6,6 +6,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,9 +32,14 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -38,16 +47,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -59,6 +77,7 @@ import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Label
 import dev.owner.claudeusage.ui.theme.Motion
 import dev.owner.claudeusage.ui.theme.Palette
+import dev.owner.claudeusage.ui.theme.codeStyle
 import dev.owner.claudeusage.ui.theme.rememberFill
 import dev.owner.claudeusage.ui.theme.textStyle
 import kotlin.math.roundToInt
@@ -81,6 +100,13 @@ fun Card(
         .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
         .padding(padding),
     content = content,
+)
+
+/** A small quiet tag beside a name. */
+@Composable
+fun Chip(text: String, modifier: Modifier = Modifier) = Label(
+    text, 10.5.sp, modifier.background(Palette.chip, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
+    FontWeight.Medium, Palette.chipText, maxLines = 1,
 )
 
 /** A card of [ListRow]s. */
@@ -127,7 +153,50 @@ fun ListRow(
 /** A row's quiet second line. */
 @Composable
 fun Detail(text: String, color: Color = Palette.muted, maxLines: Int = Int.MAX_VALUE) =
-    Label(text, 13.sp, color = color, lineHeight = 1.45.em, maxLines = maxLines)
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        // A command on a line of its own gets its own box.
+        text.split('\n').forEach {
+            if (it.startsWith('`')) Command(it.trim('`')) else Marked(it, textStyle(13.sp, color = color, lineHeight = 1.45.em), maxLines)
+        }
+    }
+
+/** Words in which `backticks` mark a command, shown as a README shows code. */
+@Composable
+private fun Marked(text: String, style: TextStyle, maxLines: Int = Int.MAX_VALUE) {
+    if ('`' !in text) return BasicText(text, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    val code = codeStyle(style.fontSize * 0.94f).toSpanStyle()
+    val spots = mutableListOf<IntRange>()
+    val words = buildAnnotatedString {
+        text.split('`').forEachIndexed { i, part ->
+            val from = length
+            // The spaces around a command are wider, to clear its background.
+            if (i % 2 == 1) withStyle(code) { append(part) }
+            else part.forEachIndexed { at, c ->
+                val beside = c == ' ' && (at == 0 && i > 0 || at == part.lastIndex)
+                if (beside) withStyle(SpanStyle(letterSpacing = 3.sp)) { append(c) } else append(c)
+            }
+            if (i % 2 == 1) spots += from..<length
+        }
+    }
+    var laid by remember { mutableStateOf<TextLayoutResult?>(null) }
+    BasicText(
+        words,
+        Modifier.drawBehind {
+            val drawn = laid?.takeIf { it.layoutInput.text == words } ?: return@drawBehind
+            for (spot in spots) for (line in drawn.getLineForOffset(spot.first)..drawn.getLineForOffset(spot.last)) {
+                val from = maxOf(spot.first, drawn.getLineStart(line))
+                val to = minOf(spot.last, drawn.getLineEnd(line, visibleEnd = true) - 1)
+                val left = drawn.getBoundingBox(from).left - 3.dp.toPx()
+                val top = drawn.getLineTop(line) + 0.5.dp.toPx()
+                val size = Size(drawn.getBoundingBox(to).right + 3.dp.toPx() - left, drawn.getLineBottom(line) - 0.5.dp.toPx() - top)
+                drawRoundRect(Palette.code, Offset(left, top), size, CornerRadius(4.dp.toPx()))
+            }
+        },
+        style = style,
+        onTextLayout = { laid = it },
+        maxLines = maxLines,
+    )
+}
 
 /** What a row is set to, with a chevron when tapping it opens something. */
 @Composable
@@ -167,7 +236,19 @@ fun Notice(
     action: String? = null,
     onClick: (() -> Unit)? = null,
     onSwipe: (() -> Unit)? = null,
-) = Card(if (onSwipe == null) Modifier else Modifier.swipeAway(onSwipe), onClick = onClick) {
+) = if (onSwipe == null) NoticeCard(Modifier, icon, tint, title, text, action, onClick)
+else SwipeToDismiss(onSwipe) { NoticeCard(it, icon, tint, title, text, action, onClick) }
+
+@Composable
+private fun NoticeCard(
+    modifier: Modifier,
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    text: String,
+    action: String?,
+    onClick: (() -> Unit)?,
+) = Card(modifier, onClick = onClick) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(icon, 20.dp, tint)
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
@@ -185,11 +266,11 @@ fun Notice(
 
 /** How much of an account is used, drawn as a small filling circle. An empty grey one means it isn't known. */
 @Composable
-fun UsageMark(pct: Double?, old: Boolean = false) {
+fun UsageMark(pct: Double?, old: Boolean = false, modifier: Modifier = Modifier) {
     val color = if (pct == null || old) Palette.faint else Palette.bar(level(pct))
     val text = pct?.let { "${it.roundToInt()}% used" } ?: "usage not known"
     val fill by rememberFill(pct ?: 0.0)
-    Canvas(Modifier.size(16.dp).semantics { contentDescription = text }) {
+    Canvas(modifier.size(16.dp).semantics { contentDescription = text }) {
         val line = 1.75.dp.toPx()
         drawCircle(color, (size.minDimension - line) / 2, style = Stroke(line))
         val inset = 3.5.dp.toPx()
@@ -222,10 +303,66 @@ fun UsageBar(pct: Double, modifier: Modifier = Modifier, pace: Double? = null, o
 @Composable
 fun TextUnit.wide(): Dp = with(LocalDensity.current) { this@wide.toDp() }
 
-/** A command to type on the laptop. In the app's own font: phones with a custom font replace the monospace one with it. */
+/** A command to type on the laptop, like `code` in a README. */
 @Composable
-fun Command(text: String, size: TextUnit = 13.sp, color: Color = Palette.text) =
-    BasicText(text, style = textStyle(size, FontWeight.Medium, color, letterSpacing = 0.sp))
+fun Command(text: String, size: TextUnit = 12.5.sp, color: Color = Palette.text) = BasicText(
+    text, Modifier.background(Palette.code, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp), codeStyle(size, color),
+)
+
+/** Commands on lines of their own, like a code block in a README. */
+@Composable
+fun CodeBlock(lines: List<String>) = Column(
+    Modifier.fillMaxWidth().background(Palette.code, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+    Arrangement.spacedBy(6.dp),
+) { lines.forEach { BasicText(it, style = codeStyle(12.5.sp, lineHeight = 1.4.em)) } }
+
+/** A named value to slide. [onMove] follows the finger and [onDone] comes when it lets go. */
+@Composable
+fun SliderRow(title: String, value: Int, range: IntRange, step: Int, onMove: (Int) -> Unit, onDone: () -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Label(title, 15.sp, weight = FontWeight.Medium)
+            Label("$value%", 14.sp, color = Palette.muted, tabular = true)
+        }
+        val move by rememberUpdatedState(onMove)
+        val done by rememberUpdatedState(onDone)
+        val span = range.last - range.first
+        val knob = 10.dp
+        Canvas(
+            Modifier.fillMaxWidth().height(44.dp)
+                .semantics {
+                    contentDescription = title
+                    progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), range.first.toFloat()..range.last.toFloat(), span / step - 1)
+                    setProgress { move(it.roundToInt().coerceIn(range)); done(); true }
+                }
+                .pointerInput(range, step) {
+                    fun at(x: Float): Int {
+                        val part = ((x - knob.toPx()) / (size.width - 2 * knob.toPx())).coerceIn(0f, 1f)
+                        return range.first + (part * span / step).roundToInt() * step
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        // A drag up or down still scrolls the page.
+                        val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume(); move(at(change.position.x)) }
+                        if (drag != null) {
+                            horizontalDrag(drag.id) { it.consume(); move(at(it.position.x)) }
+                            done()
+                        } else if (currentEvent.changes.all { !it.pressed && !it.isConsumed }) {
+                            move(at(down.position.x))
+                            done()
+                        }
+                    }
+                },
+        ) {
+            val r = knob.toPx()
+            val x = r + (size.width - 2 * r) * (value - range.first) / span
+            val thick = 4.dp.toPx()
+            val top = (size.height - thick) / 2
+            drawRoundRect(Palette.raised, Offset(0f, top), Size(size.width, thick), CornerRadius(thick / 2))
+            drawRoundRect(Palette.text, Offset(0f, top), Size(x, thick), CornerRadius(thick / 2))
+            drawCircle(Palette.text, r, Offset(x, size.height / 2))
+        }
+    }
 
 /** A bare icon with a full-size touch area. [name] is read aloud. */
 @Composable
@@ -283,13 +420,15 @@ private fun Pill(
 @Composable
 fun StatusLine(text: String, color: Color, icon: ImageVector? = null, iconTint: Color = color) =
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Alignment.Center) {
-        BasicText(
+        val style = textStyle(13.sp, color = color, lineHeight = 1.4.em, align = TextAlign.Center)
+        if (icon == null) Marked(text, style)
+        else BasicText(
             buildAnnotatedString {
-                if (icon != null) appendInlineContent("icon", " ")
+                appendInlineContent("icon", " ")
                 append(text)
             },
-            style = textStyle(13.sp, color = color, lineHeight = 1.4.em, align = TextAlign.Center),
-            inlineContent = if (icon == null) emptyMap() else mapOf(
+            style = style,
+            inlineContent = mapOf(
                 "icon" to InlineTextContent(Placeholder(1.75.em, 1.4.em, PlaceholderVerticalAlign.TextCenter)) {
                     Box(Modifier.fillMaxHeight(), Alignment.CenterStart) { Icon(icon, 16.dp, iconTint) }
                 },

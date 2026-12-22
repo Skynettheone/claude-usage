@@ -146,6 +146,29 @@ object Icons {
         "M22 21v-2a4 4 0 0 0-3-3.87",
         "M16 3.13a4 4 0 0 1 0 7.75",
     )
+    val info by icon("info", 1.75f, "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0z", "M12 16v-4", "M12 8h.01")
+    val close by icon("close", 1.75f, "M18 6 6 18", "m6 6 12 12")
+    val trash by icon(
+        "trash", 1.75f,
+        "M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2", "M10 11v6", "M14 11v6",
+    )
+    val torch by icon(
+        "torch", 1.75f,
+        "M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z", "M6 6h12", "M12 12h.01",
+    )
+    val keyboard by icon(
+        "keyboard", 1.75f,
+        "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+        "M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10",
+    )
+    val log by icon("log", 1.75f, "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01")
+    val battery by icon(
+        "battery", 1.75f, "M4 7h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z", "M22 11v2", "M6 11v2",
+    )
+    val phone by icon(
+        "phone", 1.75f, "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M12 18h.01",
+    )
+    val plus by icon("plus", 1.75f, "M5 12h14", "M12 5v14")
     val grip by icon(
         "grip", 1.75f,
         "M8 6a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z",

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import dev.owner.claudeusage.domain.Level
 import dev.owner.claudeusage.res.Res
 import dev.owner.claudeusage.res.inter
+import dev.owner.claudeusage.res.mono
 import org.jetbrains.compose.resources.Font
 
 /** Linear's near-black page and quiet surfaces, with the boards' colours for how full a limit is. */
@@ -41,8 +42,21 @@ object Palette {
     val navEdge = Color(0xFF2B2D32)
     val lit = Color(0xFF2A2C31)
 
+    /** The tag beside an account's name. */
+    val chip = Color(0xFF232327)
+    val chipText = Color(0xFFB0B0B5)
+
+    /** Behind a command, like code in a README. */
+    val code = Color(0xFF1E2024)
+
+    /** Behind a card that will be dismissed when it is let go. */
+    val swipe = Color(0xFF3A4A6B)
+
     val text = Color(0xFFF7F8F8)
     val muted = Color(0xFF8A8F98)
+
+    /** Quiet words over the camera, where [muted] would be too dark. */
+    val soft = Color(0xFFC4C7CC)
 
     /** Hints in empty fields, and marks with nothing to show. */
     val faint = Color(0xFF6B7079)
@@ -66,6 +80,7 @@ object Palette {
 val PageEdge = 20.dp
 
 private val LocalFont = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
+private val LocalMono = staticCompositionLocalOf<FontFamily> { FontFamily.Monospace }
 
 @Composable
 fun GaugeTheme(content: @Composable () -> Unit) {
@@ -74,7 +89,9 @@ fun GaugeTheme(content: @Composable () -> Unit) {
             Font(Res.font.inter, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
         },
     )
-    CompositionLocalProvider(LocalFont provides inter, LocalIndication provides PressLight, content = content)
+    // Bundled, because phones with a custom font replace the system's monospace one with it.
+    val mono = FontFamily(Font(Res.font.mono))
+    CompositionLocalProvider(LocalFont provides inter, LocalMono provides mono, LocalIndication provides PressLight, content = content)
 }
 
 /**
@@ -100,6 +117,11 @@ fun textStyle(
     letterSpacing = letterSpacing,
     textAlign = align,
 )
+
+/** JetBrains Mono, for commands and the log. */
+@Composable
+fun codeStyle(size: TextUnit, color: Color = Palette.text, lineHeight: TextUnit = TextUnit.Unspecified) =
+    textStyle(size, color = color, lineHeight = lineHeight, letterSpacing = 0.sp).copy(fontFamily = LocalMono.current)
 
 @Composable
 fun Label(

@@ -1,15 +1,13 @@
 package dev.owner.claudeusage.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,13 +15,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import dev.owner.claudeusage.data.LogKind
+import dev.owner.claudeusage.domain.Account
 import dev.owner.claudeusage.domain.attention
 import dev.owner.claudeusage.domain.bestAccount
 import dev.owner.claudeusage.ui.alerts.AlertsScreen
-import dev.owner.claudeusage.ui.components.NavBar
+import dev.owner.claudeusage.ui.components.Bar
+import dev.owner.claudeusage.ui.components.BarAction
+import dev.owner.claudeusage.ui.components.BottomBar
 import dev.owner.claudeusage.ui.components.Tab
+import dev.owner.claudeusage.ui.components.ToastLine
+import dev.owner.claudeusage.ui.log.LogScreen
 import dev.owner.claudeusage.ui.settings.CloudScreen
 import dev.owner.claudeusage.ui.settings.DisconnectScreen
 import dev.owner.claudeusage.ui.settings.SettingsActions
@@ -35,6 +40,7 @@ import dev.owner.claudeusage.ui.setup.ManualScreen
 import dev.owner.claudeusage.ui.setup.PairingState
 import dev.owner.claudeusage.ui.setup.ScanScreen
 import dev.owner.claudeusage.ui.theme.GaugeTheme
+import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Motion
 import dev.owner.claudeusage.ui.theme.Palette
 import dev.owner.claudeusage.ui.usage.DetailScreen
@@ -45,9 +51,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.delay
 
-/** Every screen. [onScan] asks for the camera first; [viewfinder] shows it and reports a code. */
+/** Every screen, over the one bar they share. */
 @Composable
-fun GaugeApp(model: GaugeModel, onScan: () -> Unit, viewfinder: @Composable (onCode: (String) -> Unit) -> Unit) = GaugeTheme {
+fun GaugeApp(model: GaugeModel, phone: Phone) = GaugeTheme {
     val places by model.places.collectAsState()
     val cached by model.cached.collectAsState()
     val top = places.last()
@@ -67,9 +73,10 @@ fun GaugeApp(model: GaugeModel, onScan: () -> Unit, viewfinder: @Composable (onC
                 val from = initialState.last()
                 val to = targetState.last()
                 when {
-                    from == Place.Loading -> Motion.page(0, opens = false)
+                    // The first screen is simply there.
+                    from == Place.Loading -> EnterTransition.None togetherWith ExitTransition.None
                     from is Place.Main && to is Place.Main -> Motion.page(to.tab.compareTo(from.tab), opens = false)
-                    else -> Motion.page(if (targetState.size > initialState.size) 1 else -1, opens = true)
+                    else -> Motion.page(if (targetState.size >= initialState.size) 1 else -1, opens = true)
                 }
             },
             contentKey = { it.last() },
@@ -78,27 +85,44 @@ fun GaugeApp(model: GaugeModel, onScan: () -> Unit, viewfinder: @Composable (onC
             saved.SaveableStateProvider(place.toString()) {
                 when (place) {
                     Place.Loading -> {}
-                    Place.Setup -> Setup(model, stack.size > 1, onScan, viewfinder)
-                    else -> Screen(place, model, now)
+                    Place.Setup -> Setup(model, stack.size > 1, phone)
+                    else -> Screen(place, model, phone, now)
                 }
             }
         }
-        // Steps down out of the way while a page is open on top of the tabs.
-        AnimatedVisibility(
-            top is Place.Main,
-            Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically(Motion.glide()) { it / 2 } + fadeIn(tween(160)),
-            exit = slideOutVertically(Motion.glide()) { it / 2 } + fadeOut(tween(120)),
-        ) {
-            val needsYou = remember(cached, now) { cached?.snapshot?.let { attention(it, now).isNotEmpty() } == true }
-            val tab = places.filterIsInstance<Place.Main>().lastOrNull()?.tab ?: Tab.Settings
-            NavBar(tab, needsYou, model::openTab)
+        if (top != Place.Loading && top != Place.Setup) {
+            val toast by model.toast.collectAsState()
+            BottomBar(rememberBar(top, model, phone, now), model::openTab, model::back, Modifier.align(Alignment.BottomCenter)) {
+                ToastLine(toast, model::toastDone)
+            }
         }
     }
 }
 
+/** The tabs, or the one thing the open page is for doing. */
 @Composable
-private fun Screen(place: Place, model: GaugeModel, now: Instant) {
+private fun rememberBar(place: Place, model: GaugeModel, phone: Phone, now: Instant): Bar {
+    val cached by model.cached.collectAsState()
+    val refreshing by model.refreshing.collectAsState()
+    val log by model.log.collectAsState()
+    val snapshot = cached?.snapshot
+    val refresh = BarAction(Icons.refresh, "Refresh", turning = refreshing, onClick = model::refresh)
+    val action = when (place) {
+        is Place.Account, Place.Cloud -> refresh
+        Place.Widgets -> phone.addWidget?.let { BarAction(Icons.plus, "Add widget", onClick = it) }
+        Place.Log -> BarAction(Icons.trash, "Clear", log.isNotEmpty(), onClick = model::clearLog)
+        Place.Disconnect -> BarAction(Icons.unlink, "Disconnect", color = Palette.redText, onClick = model::disconnect)
+        is Place.Main -> {
+            val needsYou = remember(cached, now) { snapshot?.let { attention(it, now).isNotEmpty() } == true }
+            return Bar.Tabs(place.tab, needsYou)
+        }
+        Place.Loading, Place.Setup -> null
+    }
+    return Bar.Actions(place.toString(), listOfNotNull(action))
+}
+
+@Composable
+private fun Screen(place: Place, model: GaugeModel, phone: Phone, now: Instant) {
     val cached by model.cached.collectAsState()
     val settings by model.settings.collectAsState()
     val snapshot = cached?.snapshot
@@ -113,20 +137,24 @@ private fun Screen(place: Place, model: GaugeModel, now: Instant) {
                 val actions = remember(model) {
                     UsageActions(
                         model::refresh, model::pairAgain, openAccount, { model.openTab(Tab.Alerts) }, openCloud,
-                        model::dismiss, model::dismissProblem,
+                        { model.open(Place.Widgets) }, model::dismiss, model::dismissProblem,
                     )
                 }
-                UsageScreen(cached, refreshing, result, actions, now, dismissed = settings.dismissed)
+                UsageScreen(cached, refreshing, result, actions, now, settings = settings)
             }
             Tab.Alerts -> {
                 val records by model.records.collectAsState()
                 AlertsScreen(snapshot, records.events, openAccount, openCloud, now)
             }
             Tab.Settings -> {
-                val actions = remember(model) {
-                    SettingsActions(openCloud, { model.open(Place.Widgets) }, model::pairAgain, { model.open(Place.Disconnect) })
+                val log by model.log.collectAsState()
+                val actions = remember(model, phone) {
+                    SettingsActions(
+                        openCloud, { model.open(Place.Widgets) }, model::pairAgain, { model.open(Place.Disconnect) },
+                        { model.open(Place.Log) }, phone.allowNotifications, phone.allowBackground, phone.testNotification,
+                    )
                 }
-                SettingsScreen(snapshot, settings, model::change, actions, now)
+                SettingsScreen(snapshot, settings, model::change, actions, now, phone.state(), log.count { it.kind == LogKind.Failure })
             }
         }
         is Place.Account -> {
@@ -137,28 +165,22 @@ private fun Screen(place: Place, model: GaugeModel, now: Instant) {
                 LaunchedEffect(place) { model.back() }
             } else {
                 val best = bestAccount(accounts, now)?.alias.takeIf { it != account.alias }
-                DetailScreen(
-                    account, best, records.burn, settings.notify,
-                    model::back, openCloud, { model.openTab(Tab.Settings) }, now,
-                )
+                DetailScreen(account, best, records.burn, settings.notify, openCloud, { model.openTab(Tab.Settings) }, now)
             }
         }
-        Place.Cloud -> CloudScreen(accounts, model::back, now)
-        Place.Widgets -> WidgetScreen(
-            accounts, settings.widget, { change -> model.change { it.copy(widget = change(it.widget)) } }, model::back, now,
-        )
-        Place.Disconnect -> DisconnectScreen(model::disconnect, model::back)
+        Place.Cloud -> CloudScreen(accounts, now)
+        Place.Widgets -> WidgetScreen(accounts, settings.widget, { change -> model.change { it.copy(widget = change(it.widget)) } }, now)
+        Place.Log -> {
+            val log by model.log.collectAsState()
+            LogScreen(log, now)
+        }
+        Place.Disconnect -> DisconnectScreen()
         Place.Loading, Place.Setup -> {}
     }
 }
 
 @Composable
-private fun Setup(
-    model: GaugeModel,
-    alreadyPaired: Boolean,
-    onScan: () -> Unit,
-    viewfinder: @Composable (onCode: (String) -> Unit) -> Unit,
-) {
+private fun Setup(model: GaugeModel, alreadyPaired: Boolean, phone: Phone) {
     val flow = model.pairing
     val state by flow.state.collectAsState()
     val s = state
@@ -175,12 +197,12 @@ private fun Setup(
             Step.Connected -> {
                 // Kept for the moment it is still leaving.
                 val snapshot = remember { (s as? PairingState.Connected)?.snapshot }
-                if (snapshot != null) ConnectedScreen(snapshot, { model.openTab(Tab.Usage) }, onAddWidget = null)
+                if (snapshot != null) ConnectedScreen(snapshot, { model.openTab(Tab.Usage) }, phone.addWidget)
             }
-            Step.Scan -> ScanScreen(flow::enterManually, flow::back) { viewfinder(model::scanned) }
+            Step.Scan -> ScanScreen(flow::enterManually, flow::back) { torch -> phone.viewfinder(torch, model::scanned) }
             Step.Manual -> ManualScreen((s as? PairingState.Manual)?.error, checking != null, model::typed, flow::back)
             Step.Connect -> ConnectScreen(
-                (s as? PairingState.Start)?.error, checking != null, onScan, flow::enterManually,
+                (s as? PairingState.Start)?.error, checking != null, phone.scan, flow::enterManually,
                 onCancel = if (alreadyPaired) model::back else null,
             )
         }

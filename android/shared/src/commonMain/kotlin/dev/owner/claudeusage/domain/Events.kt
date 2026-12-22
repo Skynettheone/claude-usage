@@ -1,13 +1,13 @@
 package dev.owner.claudeusage.domain
 
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Instant
 
 @Serializable
 sealed interface Event {
@@ -36,9 +36,11 @@ sealed interface Event {
 
 /** The four notification channels. */
 @Serializable
-enum class NotifyKind { UsableAgain, Past90, RunningOut, LoginExpiring }
+enum class NotifyKind(val label: String) {
+    UsableAgain("Usable again"), Past90("Past 90%"), RunningOut("Running out early"), LoginExpiring("Login expiring")
+}
 
-private val Event.channel: NotifyKind?
+val Event.channel: NotifyKind?
     get() = when (this) {
         is Event.UsableAgain -> NotifyKind.UsableAgain
         is Event.Past90 -> NotifyKind.Past90

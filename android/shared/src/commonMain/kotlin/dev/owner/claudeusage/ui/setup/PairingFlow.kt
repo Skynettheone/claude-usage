@@ -56,7 +56,7 @@ class PairingFlow(private val repository: UsageRepository) {
         current.value = when (repository.connect(pairing)) {
             RefreshResult.Ok -> PairingState.Connected(repository.cached.value!!.snapshot)
             RefreshResult.Unauthorized, RefreshResult.NotPaired ->
-                failed("Your Worker refused this key. Run usage-widget pair on the laptop and try again.")
+                failed("Your Worker refused this key. Run `usage-widget pair` on the laptop and try again.")
             RefreshResult.Unreachable -> failed("Can't reach that address. Check it and try again.")
             RefreshResult.Offline -> failed("No internet. Connect the phone and try again.")
         }

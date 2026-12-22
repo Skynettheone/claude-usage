@@ -28,7 +28,7 @@ class RankingTest {
     private val company =
         account("company", lim(0), Limit(72.0, NOW + 5.days, 18.0, NOW + 8.hours, willLastToReset = false))
     private val ultra = account("ultra", sevenDay = lim(97, 7.hours))
-    private val blocked = account("gamma", lim(0), lim(100, 65.hours), usableAt = NOW + 65.hours)
+    private val blocked = account("delta", lim(0), lim(100, 65.hours), usableAt = NOW + 65.hours)
 
     @Test
     fun bindingIsTheHigherOf5hAnd7d() {
@@ -61,7 +61,7 @@ class RankingTest {
         val both = account("both", lim(100, 2.hours), lim(100, 90.hours))
         val five = account("five", lim(100, 70.hours), lim(40, 5.days))
         val next = nextToFree(listOf(both, five, blocked), NOW)
-        assertEquals("gamma", next?.first?.alias)
+        assertEquals("delta", next?.first?.alias)
         assertEquals(NOW + 65.hours, next?.second)
         assertEquals(NOW + 90.hours, freeAt(both, NOW))
         assertNull(nextToFree(listOf(personal), NOW))
@@ -80,13 +80,13 @@ class RankingTest {
     fun ordering() {
         val all = listOf(blocked, account("nodata"), ultra, company, personal)
         assertEquals(
-            listOf("personal", "company", "ultra", "nodata", "gamma"),
+            listOf("personal", "company", "ultra", "nodata", "delta"),
             orderAccounts(all, OrderMode.MostUsable, emptySet(), NOW).map { it.alias },
         )
         // An account missing from the saved order still shows, after the rest.
-        val custom = OrderMode.Custom(listOf("ultra", "gone", "gamma"))
+        val custom = OrderMode.Custom(listOf("ultra", "gone", "delta"))
         assertEquals(
-            listOf("ultra", "gamma", "personal", "nodata"),
+            listOf("ultra", "delta", "personal", "nodata"),
             orderAccounts(all, custom, setOf("company"), NOW).map { it.alias },
         )
     }

@@ -8,7 +8,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,18 +29,16 @@ import dev.owner.claudeusage.domain.UsageSnapshot
 import dev.owner.claudeusage.domain.formatAge
 import dev.owner.claudeusage.domain.formatSpan
 import dev.owner.claudeusage.domain.laptopOffFor
+import dev.owner.claudeusage.ui.PhoneState
 import dev.owner.claudeusage.ui.components.Card
-import dev.owner.claudeusage.ui.components.Command
+import dev.owner.claudeusage.ui.components.CodeBlock
 import dev.owner.claudeusage.ui.components.Detail
 import dev.owner.claudeusage.ui.components.Group
 import dev.owner.claudeusage.ui.components.ListRow
 import dev.owner.claudeusage.ui.components.Page
-import dev.owner.claudeusage.ui.components.PrimaryButton
-import dev.owner.claudeusage.ui.components.SecondaryButton
 import dev.owner.claudeusage.ui.components.SectionTitle
 import dev.owner.claudeusage.ui.components.SwitchRow
 import dev.owner.claudeusage.ui.components.Value
-import dev.owner.claudeusage.ui.setup.SetupPage
 import dev.owner.claudeusage.ui.theme.Icon
 import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Label
@@ -55,6 +55,10 @@ class SettingsActions(
     val widgets: () -> Unit = {},
     val pair: () -> Unit = {},
     val disconnect: () -> Unit = {},
+    val log: () -> Unit = {},
+    val allowNotifications: () -> Unit = {},
+    val allowBackground: () -> Unit = {},
+    val testNotification: () -> Unit = {},
 )
 
 /** Board 6. */
@@ -65,6 +69,8 @@ fun SettingsScreen(
     onChange: ((AppSettings) -> AppSettings) -> Unit,
     actions: SettingsActions,
     now: Instant,
+    phone: PhoneState = PhoneState(),
+    problems: Int = 0,
 ) = Page("Settings") {
     val accounts = snapshot?.accounts.orEmpty()
     SectionTitle("Data")
@@ -81,12 +87,25 @@ fun SettingsScreen(
         ListRow("Cloud backup", { Icon(Icons.cloud, 20.dp, Palette.muted) }, onClick = actions.cloud, trailing = {
             Value("${accounts.count { it.cloudBackup == CloudBackup.Ready }} of ${accounts.size}", chevron = true)
         }) { Detail("Used after 25 min without the laptop") }
-        ListRow("Refresh phone", { Icon(Icons.refresh, 20.dp, Palette.muted) }, trailing = { Value("Every 15 min") })
+        if (phone.runsInBackground) {
+            ListRow("Refresh phone", { Icon(Icons.refresh, 20.dp, Palette.muted) }, trailing = { Value("Every 15 min") })
+        } else {
+            ListRow(
+                "Refresh phone", { Icon(Icons.battery, 20.dp, Palette.amberText) },
+                onClick = actions.allowBackground, trailing = { Value("Allow", Palette.amberText, true) },
+            ) { Detail("Battery saving can stop it while the app is closed") }
+        }
     }
 
     SectionTitle("Notify me when")
     Group {
         val notify = settings.notify
+        if (!phone.canNotify) {
+            ListRow(
+                "Notifications are off", { Icon(Icons.bell, 20.dp, Palette.amberText) },
+                onClick = actions.allowNotifications, trailing = { Value("Allow", Palette.amberText, true) },
+            ) { Detail("Android is blocking them for this app") }
+        }
         for ((kind, row) in NOTIFY_ROWS) {
             val (title, detail, icon) = row
             SwitchRow(title, detail, icon, kind in notify.enabled) { on ->
@@ -101,10 +120,12 @@ fun SettingsScreen(
         }
     }
 
-    SectionTitle("Widgets")
+    SectionTitle("App and widgets")
     Group {
         val widget = settings.widget
-        ListRow("Accounts and order", { Icon(Icons.widget, 20.dp, Palette.muted) }, onClick = actions.widgets, trailing = {
+        ListRow("Accounts and order", { Icon(Icons.widget, 20.dp, Palette.muted) }, onClick = actions.widgets, detail = {
+            Detail(if (widget.ownOrder) "My order" else "Most usable first")
+        }, trailing = {
             val shown = accounts.count { it.alias !in widget.hidden }
             Value(if (shown == accounts.size) "All $shown" else "$shown of ${accounts.size}", chevron = true)
         })
@@ -113,6 +134,16 @@ fun SettingsScreen(
             onClick = { onChange { it.copy(widget = it.widget.copy(showUsed = !it.widget.showUsed)) } },
             trailing = { Value(if (widget.showUsed) "% used" else "% left", Palette.text) },
         ) { Detail("Tap to switch") }
+    }
+
+    SectionTitle("Developer")
+    Group {
+        ListRow("Activity log", { Icon(Icons.log, 20.dp, Palette.muted) }, onClick = actions.log, trailing = {
+            if (problems > 0) Value("$problems problem${if (problems == 1) "" else "s"}", Palette.amberText, true) else Value("", chevron = true)
+        }) { Detail("Refreshes, notifications and dismissed alerts") }
+        ListRow("Send a test notification", { Icon(Icons.bell, 20.dp, Palette.muted) }, onClick = actions.testNotification) {
+            Detail("Shows what one looks like on this phone")
+        }
     }
 
     SectionTitle("Connection")
@@ -137,9 +168,8 @@ private val NOTIFY_ROWS by lazy {
 
 /** Board 7: which accounts the cloud can check, and how to add the rest. */
 @Composable
-fun CloudScreen(accounts: List<Account>, onBack: () -> Unit, now: Instant) = Page(
+fun CloudScreen(accounts: List<Account>, now: Instant) = Page(
     "Cloud backup",
-    onBack,
     below = {
         Label(
             "When the laptop has been quiet for 25 minutes, the cloud checks each account that has a token.",
@@ -178,9 +208,9 @@ fun CloudScreen(accounts: List<Account>, onBack: () -> Unit, now: Instant) = Pag
         Card {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Detail("On the laptop, run this and sign in to the account in the browser:")
-                Command("claude setup-token")
+                CodeBlock(listOf("claude setup-token"))
                 Detail("Copy the token it shows. Then run this and paste it:", Palette.muted)
-                missing.forEach { Command("usage-widget token add ${it.alias}") }
+                CodeBlock(missing.map { "usage-widget token add ${it.alias}" })
             }
         }
     }
@@ -191,19 +221,20 @@ fun CloudScreen(accounts: List<Account>, onBack: () -> Unit, now: Instant) = Pag
     )
 }
 
-/** Asks before forgetting the pairing. */
+/** Says what goes before the pairing is forgotten. The bar holds the button that does it. */
 @Composable
-fun DisconnectScreen(onDisconnect: () -> Unit, onKeep: () -> Unit) = SetupPage(
-    Icons.unlink, Palette.redText,
-    title = "Disconnect\nthis phone?",
-    text = "The app stops getting new numbers. You can pair again at any time.",
-    buttons = {
-        PrimaryButton("Keep it connected", onKeep)
-        SecondaryButton("Disconnect", onDisconnect, Palette.redText)
+fun DisconnectScreen() = Page(
+    "Disconnect this phone?",
+    below = {
+        Label(
+            "The app and its widgets stop getting new numbers. You can pair again at any time.",
+            15.sp, Modifier.padding(top = 4.dp), color = Palette.muted, lineHeight = 1.5.em,
+        )
     },
 ) {
+    Spacer(Modifier.height(24.dp))
     Group {
-        ListRow("Removed from this phone", { Icon(Icons.key, 20.dp, Palette.muted) }) { Detail("The link, the key, saved numbers and history") }
+        ListRow("Removed from this phone", { Icon(Icons.key, 20.dp, Palette.muted) }) { Detail("The link, the key, saved numbers, history and the activity log") }
         ListRow("Not touched", { Icon(Icons.laptop, 20.dp, Palette.muted) }) { Detail("The laptop, your accounts and the cloud backup") }
     }
 }

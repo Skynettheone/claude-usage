@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -21,15 +22,18 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import dev.owner.claudeusage.data.ActivityLog
 import dev.owner.claudeusage.data.HistoryStore
 import dev.owner.claudeusage.data.Recorder
 import dev.owner.claudeusage.data.SettingsStore
 import dev.owner.claudeusage.data.UsageApi
 import dev.owner.claudeusage.data.UsageRepository
+import dev.owner.claudeusage.data.WidgetPrefs
 import dev.owner.claudeusage.domain.NotifyKind
 import dev.owner.claudeusage.domain.Pairing
 import dev.owner.claudeusage.ui.GaugeApp
 import dev.owner.claudeusage.ui.GaugeModel
+import dev.owner.claudeusage.ui.Phone
 import dev.owner.claudeusage.ui.Place
 import dev.owner.claudeusage.ui.components.Tab
 import io.ktor.client.engine.mock.MockEngine
@@ -53,9 +57,10 @@ private val REFUSED = TWO.replace("\"ready\"", "\"token invalid\"").replace("\"n
 @OptIn(ExperimentalTestApi::class)
 class AppTest {
     private val vault = MemoryVault(Pairing("https://gauge.example.workers.dev", "made-up-key"))
-    private val files = List(5) { MemoryStore() }
+    private val files = List(6) { MemoryStore() }
     private val settings = SettingsStore(files[0])
     private val recorder = Recorder(HistoryStore(files[1]), files[2], files[3], settings)
+    private val log = ActivityLog(files[5])
     private var answer = TWO
     private val worker = MockEngine { respond(answer) }
     private val repository = UsageRepository(
@@ -64,11 +69,11 @@ class AppTest {
     )
     private var scheduled = false
     private val model = GaugeModel(
-        repository, recorder, settings, CoroutineScope(Dispatchers.Unconfined), { scheduled = true }, { scheduled = false },
+        repository, recorder, settings, log, CoroutineScope(Dispatchers.Unconfined), { scheduled = true }, { scheduled = false },
     )
 
     private fun ComposeUiTest.start() {
-        setContent { GaugeApp(model, {}, {}) }
+        setContent { GaugeApp(model, Phone()) }
         model.opened()
         waitUntil(timeoutMillis = 5_000) { model.lastResult.value != null || model.places.value.last() == Place.Setup }
         waitForIdle()
@@ -76,7 +81,7 @@ class AppTest {
 
     /** The bar floats over the last rows until the page is scrolled to its end. */
     private fun ComposeUiTest.scrollToEnd() {
-        repeat(3) { onRoot().performTouchInput { swipeUp() } }
+        repeat(5) { onRoot().performTouchInput { swipeUp() } }
         waitForIdle()
     }
 
@@ -150,10 +155,24 @@ class AppTest {
         onNodeWithText(alpha).performTouchInput { swipeLeft() }
         waitForIdle()
         onNodeWithText(alpha).assertDoesNotExist()
-        // A small nudge isn't enough for the next one.
-        onNodeWithText(bravo).performTouchInput { swipeRight(startX = centerX, endX = centerX + 40.dp.toPx(), durationMillis = 600) }
+        // Taken back, then swiped away again.
+        onNodeWithText("Undo").performClick()
         waitForIdle()
-        onNodeWithText(bravo).assertIsDisplayed().performTouchInput { swipeRight() }
+        onNodeWithText(alpha).assertIsDisplayed().performTouchInput { swipeLeft() }
+        waitForIdle()
+        // To the right does nothing, and a small nudge to the left only shows what a longer one would do.
+        onNodeWithText(bravo).performTouchInput { swipeRight() }
+        waitForIdle()
+        onNodeWithText("Dismiss").assertDoesNotExist()
+        onNodeWithText(bravo).performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(-6.dp.toPx(), 0f), 60) }
+        }
+        onNodeWithText("Dismiss").assertExists()
+        onNodeWithText(bravo).performTouchInput { up() }
+        waitForIdle()
+        onNodeWithText("Dismiss").assertDoesNotExist()
+        onNodeWithText(bravo).assertIsDisplayed().performTouchInput { swipeLeft() }
         waitForIdle()
         onNodeWithText(bravo).assertDoesNotExist()
         assertEquals(setOf("token alpha", "token bravo"), settings.settings.value.dismissed)
@@ -213,10 +232,90 @@ class AppTest {
     }
 
     @Test
+    fun `the bar stays on every page and holds the main action of that page`() = runComposeUiTest {
+        start()
+        fun has(vararg labels: String) {
+            waitForIdle()
+            onNodeWithContentDescription("Back").assertIsDisplayed()
+            labels.forEach { onNodeWithText(it).assertIsDisplayed() }
+            onNodeWithText("Alerts").assertDoesNotExist()
+        }
+        model.open(Place.Account("alpha"))
+        has("Refresh")
+        model.open(Place.Cloud)
+        has("Refresh")
+        model.open(Place.Widgets)
+        has()
+        model.open(Place.Log)
+        has("Clear")
+        model.open(Place.Disconnect)
+        has("Disconnect")
+        model.openTab(Tab.Alerts)
+        waitForIdle()
+        onNodeWithContentDescription("Back").assertDoesNotExist()
+        onNodeWithText("Usage").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the lit pill goes to a tab while the finger is still on it`() = runComposeUiTest {
+        start()
+        onNodeWithText("Settings").performTouchInput { down(center) }
+        waitForIdle()
+        assertEquals(Place.Main(Tab.Usage), top)
+        onNodeWithText("Settings").performTouchInput { up() }
+        assertEquals(Place.Main(Tab.Settings), top)
+    }
+
+    @Test
+    fun `my order and the number style change the Usage screen`() = runComposeUiTest {
+        start()
+        fun ComposeUiTest.firstIs(first: String, second: String) {
+            model.openTab(Tab.Usage)
+            waitForIdle()
+            val tops = listOf(first, second).map { onAllNodesWithText(it, useUnmergedTree = true).onLast().getBoundsInRoot().top }
+            assertTrue(tops[0] < tops[1], "$first should be above $second")
+        }
+        firstIs("alpha", "bravo")
+        onNodeWithText("60% left", useUnmergedTree = true).assertExists()
+        model.change { it.copy(widget = WidgetPrefs(order = listOf("bravo", "alpha"), ownOrder = true, showUsed = true)) }
+        firstIs("bravo", "alpha")
+        onNodeWithText("40% used", useUnmergedTree = true).assertExists()
+        onNodeWithText("My order").performScrollTo().performClick()
+        assertEquals(Place.Widgets, top)
+    }
+
+    @Test
+    fun `the activity log lists what happened and can be cleared`() = runComposeUiTest {
+        answer = REFUSED
+        start()
+        onNodeWithText("alpha needs a new backup token").performTouchInput { swipeLeft() }
+        waitForIdle()
+        model.change { it.copy(notify = it.notify.copy(enabled = NotifyKind.entries.toSet() - NotifyKind.Past90)) }
+        model.openTab(Tab.Settings)
+        waitForIdle()
+        onNodeWithText("Activity log").performScrollTo()
+        scrollToEnd()
+        onNodeWithText("Activity log").performClick()
+        waitForIdle()
+        assertEquals(Place.Log, top)
+        onNodeWithText("alpha needs a new backup token", substring = true).assertExists()
+        onNodeWithText("Past 90% notifications off").assertExists()
+        onNodeWithText("App opened, 2 accounts from the laptop").assertExists()
+        listOf("gauge.example", "made-up-key").forEach { assertFalse(it in files[5].text!!, "$it is in the log") }
+        onNodeWithText("Clear").performClick()
+        waitForIdle()
+        onNodeWithText("Nothing yet").assertExists()
+        onNodeWithText("Undo").performClick()
+        waitForIdle()
+        onNodeWithText("Past 90% notifications off").assertExists()
+    }
+
+    @Test
     fun `dragging an account makes it my order`() = runComposeUiTest {
         start()
         model.open(Place.Widgets)
         waitForIdle()
+        onNodeWithText("My order").performScrollTo()
         onNodeWithText("bravo").performTouchInput {
             down(centerRight - Offset(24.dp.toPx(), 0f))
             repeat(20) { moveBy(Offset(0f, -height * 1.4f / 20)) }
@@ -251,11 +350,12 @@ class AppTest {
         waitForIdle()
         scrollToEnd()
         onNodeWithText("Disconnect this phone").performClick()
-        onNodeWithText("Keep it connected").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithContentDescription("Back").performClick()
         assertTrue(vault.pairing != null)
         model.open(Place.Disconnect)
         waitForIdle()
-        onNodeWithText("Disconnect").performScrollTo().performClick()
+        onNodeWithText("Disconnect").performClick()
         waitForIdle()
         assertEquals(listOf<Place>(Place.Setup), model.places.value)
         assertNull(vault.pairing)

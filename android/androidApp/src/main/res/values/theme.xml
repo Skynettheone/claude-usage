@@ -2,6 +2,7 @@
 <resources>
     <color name="background">#08090A</color>
     <color name="icon">#141416</color>
+    <color name="spark">#D97757</color>
     <style name="Gauge" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>
         <item name="android:windowSplashScreenBackground">@color/background</item>

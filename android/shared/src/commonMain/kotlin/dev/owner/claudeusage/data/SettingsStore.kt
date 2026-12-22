@@ -18,14 +18,26 @@ data class AppSettings(
     val dismissed: Set<String> = emptySet(),
 )
 
-/** [order] is the owner's own order, used while [ownOrder] is on. Accounts that aren't in it come after it. */
+/** What a widget draws: whatever suits its size, or always the same. */
+@Serializable
+enum class WidgetLayout { Fits, Tiles, Every }
+
+/**
+ * [order] is the owner's own order, used while [ownOrder] is on. Accounts that aren't in it come after it.
+ * [opacity] and [textSize] are percentages. [seeThrough] is what [opacity] replaced, read from older settings.
+ */
 @Serializable
 data class WidgetPrefs(
     val hidden: Set<String> = emptySet(),
     val order: List<String> = emptyList(),
     val ownOrder: Boolean = false,
     val showUsed: Boolean = false,
-    val seeThrough: Boolean = false,
+    private val seeThrough: Boolean = false,
+    val opacity: Int = if (seeThrough) 55 else 100,
+    val textSize: Int = 100,
+    val layout: WidgetLayout = WidgetLayout.Fits,
+    val showHeader: Boolean = true,
+    val showBest: Boolean = true,
 ) {
     val mode get() = if (ownOrder) OrderMode.Custom(order) else OrderMode.MostUsable
 }

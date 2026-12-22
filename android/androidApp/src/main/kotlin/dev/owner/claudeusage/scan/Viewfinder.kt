@@ -1,6 +1,7 @@
 package dev.owner.claudeusage.scan
 
 import androidx.camera.compose.CameraXViewfinder
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -19,16 +20,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.awaitCancellation
 import java.util.concurrent.Executors
+import kotlinx.coroutines.awaitCancellation
 
-/** The back camera's picture. Reports the first QR code it sees, then stops looking. */
+/** The back camera's picture. Reports the first QR code it sees, then stops looking. [torch] turns its light on. */
 @Composable
-fun Viewfinder(onCode: (String) -> Unit) {
+fun Viewfinder(torch: Boolean, onCode: (String) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val report by rememberUpdatedState(onCode)
     var request by remember { mutableStateOf<SurfaceRequest?>(null) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+
+    LaunchedEffect(camera, torch) { camera?.cameraControl?.enableTorch(torch) }
 
     LaunchedEffect(owner) {
         val provider = ProcessCameraProvider.awaitInstance(context)
@@ -45,7 +49,7 @@ fun Viewfinder(onCode: (String) -> Unit) {
             }
         }
         try {
-            provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            camera = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
             awaitCancellation()
         } finally {
             provider.unbind(preview, analysis)

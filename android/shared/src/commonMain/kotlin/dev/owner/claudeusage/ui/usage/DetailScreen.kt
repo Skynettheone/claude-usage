@@ -75,14 +75,12 @@ fun DetailScreen(
     best: String?,
     burn: Burn,
     prefs: NotifyPrefs,
-    onBack: () -> Unit,
     onCloud: () -> Unit,
     onNotifications: () -> Unit,
     now: Instant,
     zone: TimeZone = TimeZone.currentSystemDefault(),
 ) = Page(
     a.alias,
-    onBack,
     below = {
         val about = listOfNotNull(a.email, a.plan?.let { "$it plan" }).joinToString(", ")
         if (about.isNotEmpty()) Label(about, 14.sp, color = Palette.muted, maxLines = 2)

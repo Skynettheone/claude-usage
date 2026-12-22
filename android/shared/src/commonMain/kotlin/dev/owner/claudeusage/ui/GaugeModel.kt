@@ -1,10 +1,15 @@
 package dev.owner.claudeusage.ui
 
+import dev.owner.claudeusage.data.ActivityLog
 import dev.owner.claudeusage.data.AppSettings
+import dev.owner.claudeusage.data.LogKind
 import dev.owner.claudeusage.data.Recorder
+import dev.owner.claudeusage.data.RefreshReason
 import dev.owner.claudeusage.data.RefreshResult
 import dev.owner.claudeusage.data.SettingsStore
 import dev.owner.claudeusage.data.UsageRepository
+import dev.owner.claudeusage.data.changes
+import dev.owner.claudeusage.data.problem
 import dev.owner.claudeusage.domain.alertIds
 import dev.owner.claudeusage.ui.components.Tab
 import dev.owner.claudeusage.ui.setup.PairingFlow
@@ -24,8 +29,12 @@ sealed interface Place {
     data class Account(val alias: String) : Place
     data object Cloud : Place
     data object Widgets : Place
+    data object Log : Place
     data object Disconnect : Place
 }
+
+/** A short message over the bar, with a way back when there is one. */
+class Toast(val text: String, val undo: (() -> Unit)? = null)
 
 /**
  * What the app shows, kept outside the activity so turning the phone doesn't lose it.
@@ -35,6 +44,7 @@ class GaugeModel(
     private val repository: UsageRepository,
     private val recorder: Recorder,
     private val settingsStore: SettingsStore,
+    private val activity: ActivityLog,
     private val scope: CoroutineScope,
     private val onPaired: () -> Unit,
     private val onDisconnected: () -> Unit,
@@ -43,6 +53,7 @@ class GaugeModel(
     val cached = repository.cached
     val records = recorder.records
     val settings = settingsStore.settings
+    val log = activity.entries
 
     // The open screens, the one on top last. Never empty.
     private val stack = MutableStateFlow<List<Place>>(listOf(Place.Loading))
@@ -54,6 +65,12 @@ class GaugeModel(
     private val result = MutableStateFlow<RefreshResult?>(null)
     val lastResult: StateFlow<RefreshResult?> = result.asStateFlow()
 
+    private val message = MutableStateFlow<Toast?>(null)
+    val toast: StateFlow<Toast?> = message.asStateFlow()
+
+    // What a tapped notification or widget is about, until the app has started.
+    private var asked: Place? = null
+
     /** The app came to the front. */
     fun opened() {
         scope.launch {
@@ -61,22 +78,36 @@ class GaugeModel(
                 repository.load()
                 settingsStore.load()
                 recorder.load()
+                activity.load()
                 stack.value = listOf(if (repository.isPaired()) Place.Main(Tab.Usage) else Place.Setup)
+                asked?.let(::show)
             }
             if (stack.value.first() is Place.Main) {
                 onPaired()
-                refresh()
+                refresh(RefreshReason.Opened)
             }
         }
     }
 
-    fun refresh() {
+    /** Opens a page from outside the app. */
+    fun show(place: Place) {
+        asked = place.takeIf { stack.value.last() == Place.Loading }
+        if (stack.value.first() is Place.Main) stack.value = listOf(Place.Main(Tab.Usage), place)
+    }
+
+    fun refresh() = refresh(RefreshReason.ByHand)
+
+    private fun refresh(reason: RefreshReason) {
         if (busy.value) return
         busy.value = true
         scope.launch {
             try {
-                result.value = repository.refresh()
-                if (result.value == RefreshResult.Ok) forgetFinishedAlerts()
+                val answer = repository.refresh()
+                result.value = answer
+                activity.refreshed(reason, answer, cached.value?.snapshot)
+                if (answer == RefreshResult.Ok) forgetFinishedAlerts()
+                // Usage shows the outcome itself.
+                if (reason == RefreshReason.ByHand && stack.value.last() != Place.Main(Tab.Usage)) say(answer.problem ?: "Up to date")
             } finally {
                 busy.value = false
             }
@@ -84,11 +115,44 @@ class GaugeModel(
     }
 
     /** Takes an alert off the Usage screen. It stays on Alerts while it lasts. */
-    fun dismiss(id: String) = change { it.copy(dismissed = it.dismissed + id) }
+    fun dismiss(id: String, title: String) {
+        change { it.copy(dismissed = it.dismissed + id) }
+        dismissed(title) { change { it.copy(dismissed = it.dismissed - id) } }
+    }
 
     /** Takes the last refresh's failure off the screen, until another refresh fails. */
     fun dismissProblem() {
+        val was = result.value ?: return
         result.value = null
+        dismissed(was.problem ?: return) { if (result.value == null) result.value = was }
+    }
+
+    private fun dismissed(title: String, restore: () -> Unit) {
+        note(LogKind.Alert, title, "Dismissed")
+        say("Dismissed") {
+            restore()
+            note(LogKind.Alert, title, "Put back")
+        }
+    }
+
+    fun say(text: String, undo: (() -> Unit)? = null) {
+        message.value = Toast(text, undo)
+    }
+
+    /** [toast] was shown long enough, or its undo was tapped. A newer one stays. */
+    fun toastDone(toast: Toast) {
+        message.compareAndSet(toast, null)
+    }
+
+    private fun note(kind: LogKind, title: String, detail: String = "") {
+        scope.launch { activity.add(kind, title, detail) }
+    }
+
+    fun clearLog() {
+        scope.launch {
+            val old = activity.clear()
+            say("Log cleared") { scope.launch { activity.restore(old) } }
+        }
     }
 
     private suspend fun forgetFinishedAlerts() {
@@ -143,6 +207,10 @@ class GaugeModel(
             repository.disconnect()
             recorder.clear()
             settingsStore.update { it.copy(dismissed = emptySet()) }
+            // It names the accounts too.
+            activity.clear()
+            activity.add(LogKind.Connection, "Disconnected")
+            message.value = null
             result.value = null
             pairing.back()
             stack.value = listOf(Place.Setup)
@@ -150,12 +218,17 @@ class GaugeModel(
     }
 
     fun change(update: (AppSettings) -> AppSettings) {
-        scope.launch { settingsStore.update(update) }
+        scope.launch {
+            val old = settings.value
+            settingsStore.update(update)
+            changes(old, settings.value).forEach { activity.add(LogKind.Setting, it) }
+        }
     }
 
     private fun startIfConnected() {
         if (pairing.state.value !is PairingState.Connected) return
         result.value = RefreshResult.Ok
+        note(LogKind.Connection, "Paired")
         onPaired()
     }
 }
