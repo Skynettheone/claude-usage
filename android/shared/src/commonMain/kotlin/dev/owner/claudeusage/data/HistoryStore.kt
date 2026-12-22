@@ -25,9 +25,7 @@ class HistoryStore(private val store: TextStore) {
         store.write(UsageJson.encodeToString(kept))
     }
 
-    private suspend fun read(): List<HistoryEntry> = try {
-        store.read()?.let { UsageJson.decodeFromString<List<HistoryEntry>>(it) }.orEmpty()
-    } catch (_: IllegalArgumentException) {
-        emptyList()
-    }
+    suspend fun clear() = lock.withLock { store.write("") }
+
+    private suspend fun read(): List<HistoryEntry> = store.readJson<List<HistoryEntry>>().orEmpty()
 }

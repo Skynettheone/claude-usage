@@ -48,6 +48,10 @@ class MemoryVault(var pairing: Pairing? = null) : KeyVault {
     override suspend fun save(pairing: Pairing) {
         this.pairing = pairing
     }
+
+    override suspend fun clear() {
+        pairing = null
+    }
 }
 
 const val USAGE_BODY = """{"schemaVersion":1,"generatedAt":"2026-12-21T09:59:00Z","accounts":[

@@ -40,6 +40,8 @@ class KeystoreVault(private val store: TextStore) : KeyVault {
         store.write(Base64.encode(cipher.iv + text))
     }
 
+    override suspend fun clear() = store.write("")
+
     private fun key(): SecretKey {
         val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (keystore.getKey(ALIAS, null) as? SecretKey)?.let { return it }

@@ -20,10 +20,20 @@ interface TextStore {
     suspend fun write(text: String)
 }
 
+/** Null when nothing is saved, or when it was written by another version or cut short. */
+internal suspend inline fun <reified T> TextStore.readJson(): T? = read()?.let { text ->
+    try {
+        UsageJson.decodeFromString<T>(text)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}
+
 /** Where the pairing is kept. On Android the key is encrypted with the Keystore. */
 interface KeyVault {
     suspend fun load(): Pairing?
     suspend fun save(pairing: Pairing)
+    suspend fun clear()
 }
 
 @Serializable
@@ -31,13 +41,14 @@ data class CachedSnapshot(val snapshot: UsageSnapshot, val fetchedLocallyAt: Ins
 
 enum class RefreshResult { Ok, Offline, Unreachable, Unauthorized, NotPaired }
 
-/** The last good response. A failed refresh never replaces it. */
+/** The last good response. A failed refresh never replaces it. [onFresh] sees each new one beside the one before. */
 class UsageRepository(
     private val api: UsageApi,
     private val vault: KeyVault,
     private val store: TextStore,
     private val isOnline: () -> Boolean,
     private val now: () -> Instant = Clock.System::now,
+    private val onFresh: suspend (prev: UsageSnapshot?, next: UsageSnapshot, now: Instant) -> Unit = { _, _, _ -> },
 ) {
     private val state = MutableStateFlow<CachedSnapshot?>(null)
     val cached: StateFlow<CachedSnapshot?> = state.asStateFlow()
@@ -49,15 +60,7 @@ class UsageRepository(
 
     /** Reads the saved response, so the screen has numbers before the network answers. */
     suspend fun load() = lock.withLock {
-        if (state.value == null) {
-            state.value = store.read()?.let { text ->
-                try {
-                    UsageJson.decodeFromString<CachedSnapshot>(text)
-                } catch (_: IllegalArgumentException) {
-                    null // written by another version, or cut short; the next refresh replaces it
-                }
-            }
-        }
+        if (state.value == null) state.value = store.readJson()
     }
 
     suspend fun refresh(): RefreshResult = lock.withLock {
@@ -67,6 +70,13 @@ class UsageRepository(
     /** Pairs with a Worker, keeping the pairing only when it answers with usage. */
     suspend fun connect(pairing: Pairing): RefreshResult = lock.withLock {
         fetch(pairing).also { if (it == RefreshResult.Ok) vault.save(pairing) }
+    }
+
+    /** Forgets the pairing and the saved numbers. */
+    suspend fun disconnect() = lock.withLock {
+        vault.clear()
+        store.write("")
+        state.value = null
     }
 
     private suspend fun fetch(pairing: Pairing): RefreshResult {
@@ -87,8 +97,10 @@ class UsageRepository(
                     return RefreshResult.Unreachable // e.g. a Wi-Fi login page
                 }
                 val fresh = CachedSnapshot(snapshot, now())
+                val before = state.value?.snapshot
                 store.write(UsageJson.encodeToString(fresh))
                 state.value = fresh
+                onFresh(before, snapshot, fresh.fetchedLocallyAt)
                 RefreshResult.Ok
             }
         }

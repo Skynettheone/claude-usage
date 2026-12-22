@@ -90,4 +90,27 @@ class UsageRepositoryTest {
         assertEquals(RefreshResult.NotPaired, r.refresh())
         assertEquals(0, good.requestHistory.size)
     }
+
+    @Test
+    fun disconnectingForgetsThePairingAndTheNumbers() = runTest {
+        val store = MemoryStore()
+        val r = repo(good, store)
+        r.refresh()
+        r.disconnect()
+        assertNull(r.cached.value)
+        assertEquals(false, r.isPaired())
+        assertEquals(RefreshResult.NotPaired, r.refresh())
+        assertNull(repo(good, store).apply { load() }.cached.value)
+    }
+
+    @Test
+    fun eachFreshSnapshotComesWithTheOneBefore() = runTest {
+        val seen = mutableListOf<Pair<Int?, Int>>()
+        val r = UsageRepository(
+            UsageApi(good), MemoryVault(pairing), MemoryStore(), isOnline = { true }, now = { NOW },
+            onFresh = { prev, next, _ -> seen += prev?.accounts?.size to next.accounts.size },
+        )
+        repeat(2) { r.refresh() }
+        assertEquals(listOf(null to 1, 1 to 1), seen)
+    }
 }
