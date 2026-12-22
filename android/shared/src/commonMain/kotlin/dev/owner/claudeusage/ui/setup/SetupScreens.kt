@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -51,6 +51,7 @@ import dev.owner.claudeusage.domain.UsageSnapshot
 import dev.owner.claudeusage.domain.bindingPct
 import dev.owner.claudeusage.domain.level
 import dev.owner.claudeusage.domain.orderAccounts
+import dev.owner.claudeusage.ui.components.CardInset
 import dev.owner.claudeusage.ui.components.Chip
 import dev.owner.claudeusage.ui.components.Dot
 import dev.owner.claudeusage.ui.components.Group
@@ -58,7 +59,7 @@ import dev.owner.claudeusage.ui.components.IconTile
 import dev.owner.claudeusage.ui.components.ListRow
 import dev.owner.claudeusage.ui.components.PrimaryButton
 import dev.owner.claudeusage.ui.components.SecondaryButton
-import dev.owner.claudeusage.ui.components.TextButton
+import dev.owner.claudeusage.ui.components.StatusLine
 import dev.owner.claudeusage.ui.theme.Heading
 import dev.owner.claudeusage.ui.theme.Icon
 import dev.owner.claudeusage.ui.theme.Icons
@@ -74,30 +75,28 @@ fun ConnectScreen(error: String?, checking: Boolean, onScan: () -> Unit, onManua
     Icons.spark, 38.dp, Palette.spark, Palette.card, Palette.border,
     title = "Connect to\nyour laptop",
     text = "Pair once. After that the app and widgets stay current, even when the laptop is off.",
-    bottomGap = 14.dp,
-    bottom = {
-        if (error != null) ErrorText(error)
-        Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Icon(Icons.shield, 18.dp, Palette.greenText)
-            Label("Your Claude logins never leave the laptop.", 13.sp, color = Palette.greenNote)
-        }
+    status = {
+        if (error != null) StatusLine(error, Palette.redText)
+        StatusLine("Your Claude logins never leave the laptop.", Palette.greenNote, Icons.shield, Palette.greenText)
+    },
+    buttons = {
         PrimaryButton(if (checking) "Connecting…" else "Scan code", onScan, Icons.scan, enabled = !checking)
-        TextButton("Enter link and key instead", onManual)
+        SecondaryButton("Enter link and key instead", onManual)
     },
 ) {
-    Group(Modifier.padding(top = 32.dp)) {
+    Group {
         ListRow(first = true) {
             IconTile(Icons.terminal)
-            Column(Modifier.weight(1f).padding(vertical = 2.dp)) {
+            Column(Modifier.weight(1f)) {
                 Label("On the laptop, run", 15.sp, weight = FontWeight.SemiBold)
                 Code("usage-widget pair", Modifier.padding(top = 8.dp))
             }
         }
         ListRow(first = false) {
             IconTile(Icons.scan)
-            Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+            Column(Modifier.weight(1f)) {
                 Label("Scan the code it shows", 15.sp, weight = FontWeight.SemiBold)
-                Label("It carries your private link and key", 12.sp, Modifier.padding(top = 2.dp), color = Palette.muted)
+                Label("It carries your private link and key", 12.sp, Modifier.padding(top = 4.dp), color = Palette.muted)
             }
         }
     }
@@ -113,16 +112,15 @@ fun ManualScreen(error: String?, onConnect: (link: String, key: String) -> Unit,
         Icons.spark, 38.dp, Palette.spark, Palette.card, Palette.border,
         title = "Enter link\nand key",
         text = "On the laptop, usage-widget status shows the link, and usage-widget secret phone shows the key.",
-        bottomGap = 14.dp,
-        bottom = {
-            if (error != null) ErrorText(error)
+        status = { if (error != null) StatusLine(error, Palette.redText) },
+        buttons = {
             PrimaryButton("Connect", { onConnect(link, key) }, enabled = link.isNotBlank() && key.isNotBlank())
-            TextButton("Scan the code instead", onBack)
+            SecondaryButton("Scan the code instead", onBack)
         },
     ) {
-        Column(Modifier.padding(top = 32.dp), Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Field("Link", link, "https://…workers.dev", KeyboardType.Uri) { link = it }
-            Field("Key", key, "", KeyboardType.Password, PasswordVisualTransformation()) { key = it }
+            Field("Key", key, "Paste the key", KeyboardType.Password, PasswordVisualTransformation()) { key = it }
         }
     }
 }
@@ -144,8 +142,7 @@ fun ConnectedScreen(
             1 -> "Found 1 account in cswap. New ones show up on their own."
             else -> "Found ${accounts.size} accounts in cswap. New ones show up on their own."
         },
-        bottomGap = 12.dp,
-        bottom = {
+        buttons = {
             if (onAddWidget != null) {
                 PrimaryButton("Add a widget", onAddWidget)
                 SecondaryButton("Open the app", onOpen)
@@ -155,14 +152,14 @@ fun ConnectedScreen(
         },
     ) {
         if (accounts.isNotEmpty()) {
-            Group(Modifier.padding(top = 28.dp)) {
+            Group {
                 accounts.forEachIndexed { i, a -> AccountRow(a, first = i == 0) }
             }
         }
         if (accounts.any { it.cloudBackup == CloudBackup.None }) {
             Label(
                 "\"No backup\" means this account can't be checked while the laptop is off. You can add it later in Settings.",
-                12.sp, Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp), color = Palette.muted, lineHeight = 1.5.em,
+                12.sp, Modifier.padding(start = CardInset, end = CardInset, top = 12.dp), color = Palette.muted, lineHeight = 1.5.em,
             )
         }
     }
@@ -171,10 +168,10 @@ fun ConnectedScreen(
 @Composable
 private fun AccountRow(a: Account, first: Boolean) = ListRow(first) {
     Dot(bindingPct(a)?.let { Palette.bar(level(it)) } ?: Palette.muted, Modifier.padding(horizontal = 4.dp).size(8.dp))
-    Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+    Column(Modifier.weight(1f)) {
         Label(a.alias, 15.sp, weight = FontWeight.SemiBold, maxLines = 1)
         val details = listOfNotNull(a.email, a.plan).joinToString(" · ")
-        if (details.isNotEmpty()) Label(details, 12.sp, Modifier.padding(top = 2.dp), color = Palette.muted, maxLines = 1)
+        if (details.isNotEmpty()) Label(details, 12.sp, Modifier.padding(top = 4.dp), color = Palette.muted, maxLines = 1)
     }
     when (a.cloudBackup) {
         CloudBackup.Ready -> Box(Modifier.semantics { contentDescription = "Cloud backup ready" }) {
@@ -185,7 +182,7 @@ private fun AccountRow(a: Account, first: Boolean) = ListRow(first) {
     }
 }
 
-/** The layout both boards share. Scrolls when the content is taller than the screen. */
+/** The layout every setup screen shares, spacing included. Scrolls when the content is taller than the screen. */
 @Composable
 private fun SetupPage(
     icon: ImageVector,
@@ -195,8 +192,8 @@ private fun SetupPage(
     tileBorder: Color,
     title: String,
     text: String,
-    bottomGap: Dp,
-    bottom: @Composable ColumnScope.() -> Unit,
+    status: @Composable ColumnScope.() -> Unit = {},
+    buttons: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) = BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
     Column(
@@ -209,24 +206,22 @@ private fun SetupPage(
         }
         Heading(title, Modifier.padding(top = 32.dp, bottom = 12.dp))
         Label(text, 15.sp, color = Palette.muted, lineHeight = 1.5.em)
+        Spacer(Modifier.height(32.dp))
         content()
         // Two spacers: when the page scrolls, the weighted one shrinks to nothing.
         Spacer(Modifier.height(24.dp))
         Spacer(Modifier.weight(1f))
-        Column(verticalArrangement = Arrangement.spacedBy(bottomGap), content = bottom)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = status)
+        Spacer(Modifier.height(16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = buttons)
     }
 }
 
 @Composable
-private fun ErrorText(text: String) =
-    Label(text, 13.sp, Modifier.padding(horizontal = 4.dp), color = Palette.redText, lineHeight = 1.5.em)
-
-@Composable
 private fun Code(text: String, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(14.dp)
     Box(
-        modifier.fillMaxWidth().background(Palette.background, shape).border(1.dp, Palette.border, shape)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+        modifier.fillMaxWidth().background(Palette.background, CircleShape).border(1.dp, Palette.border, CircleShape)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         androidx.compose.foundation.text.BasicText(text, style = textStyle(13.sp).copy(fontFamily = FontFamily.Monospace))
     }
@@ -241,8 +236,7 @@ private fun Field(
     transformation: VisualTransformation = VisualTransformation.None,
     onChange: (String) -> Unit,
 ) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Label(label, 13.sp, Modifier.padding(horizontal = 4.dp), color = Palette.muted)
-    val shape = RoundedCornerShape(16.dp)
+    Label(label, 13.sp, Modifier.padding(horizontal = 20.dp), color = Palette.muted)
     BasicTextField(
         value, onChange,
         Modifier.fillMaxWidth().semantics { contentDescription = label },
@@ -253,8 +247,8 @@ private fun Field(
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboard),
         decorationBox = { field ->
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).background(Palette.card, shape)
-                    .border(1.dp, Palette.border, shape).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().heightIn(min = 54.dp).background(Palette.card, CircleShape)
+                    .border(1.dp, Palette.border, CircleShape).padding(horizontal = 20.dp),
                 Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) Label(hint, 15.sp, color = Palette.muted)

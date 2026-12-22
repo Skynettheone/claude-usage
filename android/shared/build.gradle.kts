@@ -24,7 +24,10 @@ kotlin {
             implementation(libs.coroutines.test)
         }
         // Draws the screens to images, to compare with the design boards.
-        jvmTest.dependencies { implementation(compose.desktop.currentOs) }
+        jvmTest.dependencies {
+            implementation(compose.desktop.currentOs)
+            implementation(libs.compose.ui.test)
+        }
     }
 }
 

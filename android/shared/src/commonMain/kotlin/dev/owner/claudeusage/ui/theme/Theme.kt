@@ -57,7 +57,10 @@ fun GaugeTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalFont provides inter, content = content)
 }
 
-/** Inter with tabular numbers. The boards also ask for cv11, but the web font they load ignores it. */
+/**
+ * Inter. [tabular] makes digits equally wide for numbers in columns; leave it off for words, because it also
+ * stretches hyphens ("usage - widget"). The boards also ask for cv11, but the web font they load ignores it.
+ */
 @Composable
 fun textStyle(
     size: TextUnit,
@@ -66,12 +69,13 @@ fun textStyle(
     lineHeight: TextUnit = TextUnit.Unspecified,
     letterSpacing: TextUnit = 0.sp,
     align: TextAlign = TextAlign.Unspecified,
+    tabular: Boolean = false,
 ) = TextStyle(
     color = color,
     fontSize = size,
     fontWeight = weight,
     fontFamily = LocalFont.current,
-    fontFeatureSettings = "tnum",
+    fontFeatureSettings = if (tabular) "tnum" else null,
     lineHeight = lineHeight,
     letterSpacing = letterSpacing,
     textAlign = align,
@@ -86,10 +90,11 @@ fun Label(
     color: Color = Palette.text,
     lineHeight: TextUnit = TextUnit.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
+    align: TextAlign = TextAlign.Unspecified,
 ) = BasicText(
     text,
     modifier,
-    textStyle(size, weight, color, lineHeight),
+    textStyle(size, weight, color, lineHeight, align = align),
     maxLines = maxLines,
     overflow = TextOverflow.Ellipsis,
 )

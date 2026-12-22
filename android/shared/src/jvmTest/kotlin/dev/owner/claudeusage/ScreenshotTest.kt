@@ -51,7 +51,7 @@ class ScreenshotTest {
     fun connect() = shoot("connect") { ConnectScreen(null, checking = false, {}, {}) }
 
     @Test
-    fun connectError() = shoot("connect-error-large-text", 700, 1.3f) {
+    fun connectError() = shoot("connect-error-large-text", 1000, 1.3f) {
         ConnectScreen("Can't reach that address. Check it and try again.", checking = false, {}, {})
     }
 
@@ -59,5 +59,15 @@ class ScreenshotTest {
     fun manual() = shoot("manual") { ManualScreen("The address must start with https://.", { _, _ -> }, {}) }
 
     @Test
+    fun checking() = shoot("connect-checking") { ConnectScreen(null, checking = true, {}, {}) }
+
+    @Test
     fun connected() = shoot("connected") { ConnectedScreen(four, {}, {}, NOW) }
+
+    @Test
+    fun connectedLargeText() = shoot("connected-large-text", 1150, 1.3f) {
+        val long = account("a-long-account-name", used(10), used(10))
+            .copy(email = "a-very-long-address@some-company.example.com", cloudBackup = CloudBackup.TokenInvalid)
+        ConnectedScreen(four.copy(accounts = four.accounts + long), {}, {}, NOW)
+    }
 }
