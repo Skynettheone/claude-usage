@@ -1,4 +1,5 @@
 plugins {
+    alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
@@ -9,9 +10,16 @@ kotlin {
     // Runs the shared tests without an Android SDK or device.
     jvm()
 
+    android {
+        namespace = "dev.owner.claudeusage.shared"
+        compileSdk { version = release(libs.versions.target.sdk.get().toInt()) { minorApiLevel = 2 } }
+        minSdk = libs.versions.min.sdk.get().toInt()
+        androidResources { enable = true }
+    }
+
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.ktor.core)
+            api(libs.ktor.core)
             implementation(libs.serialization.json)
             api(libs.datetime)
             api(libs.coroutines.core)

@@ -79,6 +79,25 @@ class PairingFlowTest {
     }
 
     @Test
+    fun typedTextStaysOnScreenWhileItIsChecked() = runTest {
+        lateinit var f: PairingFlow
+        val seen = mutableListOf<PairingState>()
+        f = flow(engine = MockEngine { seen += f.state.value; respond(USAGE_BODY) })
+        f.submit(link = "https://gauge.example.workers.dev", key = "made-up-key")
+        f.submit("cuw1:https://gauge.example.workers.dev#made-up-key")
+        assertEquals(listOf<PairingState>(PairingState.Checking(true), PairingState.Checking(false)), seen)
+    }
+
+    @Test
+    fun aRefusedCameraPointsToTyping() {
+        val f = flow()
+        f.scan()
+        assertEquals(PairingState.Scanning, f.state.value)
+        f.cameraRefused()
+        assertTrue("enter the link and key" in assertIs<PairingState.Start>(f.state.value).error.orEmpty())
+    }
+
+    @Test
     fun levelsChangeAt70And90() {
         assertEquals(
             listOf(Level.Green, Level.Amber, Level.Amber, Level.Red),

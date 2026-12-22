@@ -68,23 +68,23 @@ class SetupLayoutTest {
 
     @Test
     fun `the typed screen follows the same rules`() = runComposeUiTest {
-        setContent { GaugeTheme { ManualScreen("No answer.", { _, _ -> }, {}) } }
+        setContent { GaugeTheme { ManualScreen("No answer.", false, { _, _ -> }, {}) } }
         assertSameButtons("Connect", "Scan the code instead")
         assertCentred("No answer.", bounds("Connect"))
         listOf("Link" to "usage-widget status", "Key" to "usage-widget secret phone").forEach { (name, command) ->
             val title = onNodeWithText(name).getUnclippedBoundsInRoot()
             val box = onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
-            assertEquals(title.left, box.left, "$name lines up with its text")
+            assertEquals(title.left, box.left, "the $name box lines up with its name")
             assertEquals(24.dp, title.left, "$name sits on the page edge")
-            assertEquals(box.right, bounds(command).right, "the $name command ends where its line does")
-            assertEquals(48.dp, box.height, "$name height")
+            assertEquals(box.right, bounds(command).right, "the $name command ends where its box does")
+            assertEquals(60.dp, box.height, "$name box and the gap above it")
         }
     }
 
     @Test
     fun `pasting a link and key turns Connect on`() = runComposeUiTest {
         var sent: Pair<String, String>? = null
-        setContent { GaugeTheme { ManualScreen(null, { link, key -> sent = link to key }, {}) } }
+        setContent { GaugeTheme { ManualScreen(null, false, { link, key -> sent = link to key }, {}) } }
         onNodeWithText("Connect").assertIsNotEnabled()
         onNodeWithContentDescription("Link").performTextInput("https://gauge.example.workers.dev")
         onNodeWithContentDescription("Key").performTextInput("made-up-key")

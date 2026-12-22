@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "claude-gauge"
-include(":shared")
+include(":shared", ":androidApp")

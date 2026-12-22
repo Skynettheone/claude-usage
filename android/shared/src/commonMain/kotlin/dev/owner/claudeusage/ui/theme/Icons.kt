@@ -34,6 +34,12 @@ object Icons {
         "m9 12 2 2 4-4",
     )
     val connected = icon("connected", 1.75f, "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0z", "m9 12 2 2 4-4")
+    val laptop = icon(
+        "laptop", 1.75f,
+        "M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16",
+    )
+    val cloud = icon("cloud", 1.75f, "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z")
+    val refresh = icon("refresh", 1.75f, "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5")
     val check = icon("check", 2.2f, "M20 6 9 17l-5-5")
 
     private fun icon(name: String, stroke: Float, vararg paths: String): ImageVector =

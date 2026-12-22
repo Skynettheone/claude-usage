@@ -46,7 +46,8 @@ import dev.owner.claudeusage.ui.theme.Palette
 import dev.owner.claudeusage.ui.theme.textStyle
 import kotlin.math.roundToInt
 
-// Everything sits straight on the page: no cards, tiles, chips or boxes around content. Spacing groups things.
+// Content sits straight on the page and spacing groups it. A container is for something you tap, type in or aim,
+// or for the one thing a screen lifts out, and never goes inside another container.
 
 /** One line of a list: a small mark, a title over a quiet [detail], and an optional [trailing] state. */
 @Composable

@@ -17,18 +17,25 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import dev.owner.claudeusage.data.CachedSnapshot
+import dev.owner.claudeusage.data.RefreshResult
 import dev.owner.claudeusage.domain.CloudBackup
 import dev.owner.claudeusage.domain.Limit
 import dev.owner.claudeusage.ui.setup.ConnectScreen
 import dev.owner.claudeusage.ui.setup.ConnectedScreen
 import dev.owner.claudeusage.ui.setup.ManualScreen
+import dev.owner.claudeusage.ui.setup.ScanScreen
 import dev.owner.claudeusage.ui.theme.GaugeTheme
 import dev.owner.claudeusage.ui.theme.Palette
+import dev.owner.claudeusage.ui.usage.UsageScreen
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.datetime.TimeZone
 
 /** Draws each screen at the boards' 412 px width into build/screens, to compare by eye. */
 class ScreenshotTest {
@@ -65,11 +72,11 @@ class ScreenshotTest {
     }
 
     @Test
-    fun manual() = shoot("manual") { ManualScreen(null, { _, _ -> }, {}) }
+    fun manual() = shoot("manual") { ManualScreen(null, false, { _, _ -> }, {}) }
 
     @Test
     fun manualLargeText() = shoot("manual-large-text", 1150, 1.3f) {
-        ManualScreen("The address must start with https://.", { _, _ -> }, {})
+        ManualScreen("The address must start with https://.", false, { _, _ -> }, {})
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -77,7 +84,7 @@ class ScreenshotTest {
     fun manualFilled() = runSkikoComposeUiTest(Size(824f, 1830f), Density(2f)) {
         setContent {
             Box(Modifier.fillMaxSize().background(Palette.background).padding(top = 36.dp)) {
-                GaugeTheme { ManualScreen("Can't reach that address. Check it and try again.", { _, _ -> }, {}) }
+                GaugeTheme { ManualScreen("Can't reach that address. Check it and try again.", false, { _, _ -> }, {}) }
             }
         }
         onNodeWithContentDescription("Key").performTextInput("made-up-key-made-up-key")
@@ -85,6 +92,19 @@ class ScreenshotTest {
         waitForIdle()
         val file = File(System.getProperty("screens"), "manual-filled.png").apply { parentFile.mkdirs() }
         ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
+    }
+
+    @Test
+    fun scan() = shoot("scan") { ScanScreen({}, {}) {} }
+
+    @Test
+    fun usage() = shoot("usage") {
+        UsageScreen(CachedSnapshot(four, NOW), false, RefreshResult.Ok, {}, {}, NOW + 2.minutes, TimeZone.UTC)
+    }
+
+    @Test
+    fun usageOffline() = shoot("usage-offline-large-text", 1000, 1.3f) {
+        UsageScreen(CachedSnapshot(four, NOW), false, RefreshResult.Offline, {}, {}, NOW + 7.hours, TimeZone.UTC)
     }
 
     @Test

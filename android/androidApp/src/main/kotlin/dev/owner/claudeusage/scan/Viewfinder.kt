@@ -1,0 +1,64 @@
+package dev.owner.claudeusage.scan
+
+import androidx.camera.compose.CameraXViewfinder
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.SurfaceRequest
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.awaitCancellation
+import java.util.concurrent.Executors
+
+/** The back camera's picture. Reports the first QR code it sees, then stops looking. */
+@Composable
+fun Viewfinder(onCode: (String) -> Unit) {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val report by rememberUpdatedState(onCode)
+    var request by remember { mutableStateOf<SurfaceRequest?>(null) }
+
+    LaunchedEffect(owner) {
+        val provider = ProcessCameraProvider.awaitInstance(context)
+        val preview = Preview.Builder().build().apply { setSurfaceProvider { request = it } }
+        val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+        val worker = Executors.newSingleThreadExecutor()
+        val decoder = QrDecoder()
+        var found = false
+        analysis.setAnalyzer(worker) { frame ->
+            val code = frame.use { if (found) null else decoder.decode(it) }
+            if (code != null) {
+                found = true
+                context.mainExecutor.execute { report(code) }
+            }
+        }
+        try {
+            provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            awaitCancellation()
+        } finally {
+            provider.unbind(preview, analysis)
+            worker.shutdown()
+        }
+    }
+    request?.let { CameraXViewfinder(it, Modifier.fillMaxSize()) }
+}
+
+private fun QrDecoder.decode(frame: ImageProxy): String? {
+    val plane = frame.planes[0]
+    val luma = ByteArray(plane.buffer.remaining()).also(plane.buffer::get)
+    // The last row can come without its padding, which the decoder counts on.
+    val full = plane.rowStride * frame.height
+    return decode(if (luma.size < full) luma.copyOf(full) else luma, plane.rowStride, frame.width, frame.height)
+}

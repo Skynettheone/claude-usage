@@ -45,6 +45,8 @@ class UsageRepository(
     // The app, the widget and the background job can all ask at once.
     private val lock = Mutex()
 
+    suspend fun isPaired(): Boolean = vault.load() != null
+
     /** Reads the saved response, so the screen has numbers before the network answers. */
     suspend fun load() = lock.withLock {
         if (state.value == null) {
