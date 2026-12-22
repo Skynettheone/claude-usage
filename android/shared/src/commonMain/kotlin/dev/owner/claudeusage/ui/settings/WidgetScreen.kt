@@ -152,7 +152,7 @@ internal fun Choices(options: List<Pair<String, String>>, chosen: Int, onChoose:
         options.forEachIndexed { i, (title, detail) ->
             ListRow(
                 title,
-                modifier = Modifier.selectable(i == chosen, role = Role.RadioButton) { onChoose(i) },
+                modifier = Modifier.selectable(i == chosen, null, null, role = Role.RadioButton) { onChoose(i) },
                 trailing = { ChoiceMark(i == chosen) },
             ) { Detail(detail) }
         }
@@ -167,7 +167,7 @@ private fun Shown(aliases: List<String>, hidden: Set<String>, onChange: ((Widget
             alias,
             { Checkbox(shown) },
             if (shown) Palette.text else Palette.muted,
-            Modifier.toggleable(shown, role = Role.Checkbox) { on ->
+            Modifier.toggleable(shown, null, null, role = Role.Checkbox) { on ->
                 onChange { it.copy(hidden = if (on) it.hidden - alias else it.hidden + alias) }
             },
         )

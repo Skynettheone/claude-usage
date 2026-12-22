@@ -49,14 +49,17 @@ fun glance(a: Account, showUsed: Boolean, now: Instant, zone: TimeZone): Glance 
 /** How a widget is laid out. [Lines] is one short line per account, for the lowest sizes. */
 enum class WidgetShape { Lines, Narrow, Compact, Tiles, Every }
 
-/** The shape for a widget with [wide] by [room] dp inside its edges and under its title, at normal text size. */
-fun widgetShape(wide: Float, room: Float, layout: WidgetLayout): WidgetShape = when {
-    room < 84 -> WidgetShape.Lines
-    // Beside the best account, names would be cut short. A tall one has the height for every limit instead.
+/** The shape for a widget with [wide] by [room] dp inside its edges and under its title, at normal text size. [every] is the height all limits need. */
+fun widgetShape(wide: Float, room: Float, every: Float, layout: WidgetLayout): WidgetShape = when {
+    // Anything else needs three lines of text and their padding.
+    room < 98 -> WidgetShape.Lines
+    // Beside the best account, names would be cut short. Under it they fit.
+    wide >= 200 && wide < 255 && room < 150 -> WidgetShape.Lines
     wide < 200 || wide < 280 && room >= 150 && room < 300 -> WidgetShape.Narrow
     layout == WidgetLayout.Tiles -> WidgetShape.Tiles
     layout == WidgetLayout.Every -> WidgetShape.Every
     room < 197 -> WidgetShape.Compact
-    room < 332 && wide >= 280 -> WidgetShape.Tiles
-    else -> WidgetShape.Every
+    // Only when the whole list fits, so that no row is cut through.
+    room >= 300 && room >= every -> WidgetShape.Every
+    else -> if (wide < 280) WidgetShape.Narrow else WidgetShape.Tiles
 }

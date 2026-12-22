@@ -39,12 +39,17 @@ class GlancesTest {
 
     @Test
     fun `a widget shows more as it gets bigger`() {
-        fun shape(wide: Int, room: Int, layout: WidgetLayout = WidgetLayout.Fits) = widgetShape(wide.toFloat(), room.toFloat(), layout)
+        fun shape(wide: Int, room: Int, layout: WidgetLayout = WidgetLayout.Fits) = widgetShape(wide.toFloat(), room.toFloat(), 560f, layout)
         assertEquals(WidgetShape.Lines, shape(336, 60))
+        assertEquals(WidgetShape.Lines, shape(336, 90))
         assertEquals(WidgetShape.Narrow, shape(140, 140))
         assertEquals(WidgetShape.Narrow, shape(140, 620))
+        assertEquals(WidgetShape.Lines, shape(214, 120))
         assertEquals(WidgetShape.Narrow, shape(214, 180))
-        assertEquals(WidgetShape.Every, shape(214, 480))
+        assertEquals(WidgetShape.Every, shape(214, 580))
+        // The list of every limit would be cut through.
+        assertEquals(WidgetShape.Narrow, shape(214, 480))
+        assertEquals(WidgetShape.Tiles, shape(336, 480))
         assertEquals(WidgetShape.Compact, shape(336, 140))
         assertEquals(WidgetShape.Tiles, shape(336, 240))
         assertEquals(WidgetShape.Every, shape(336, 620))

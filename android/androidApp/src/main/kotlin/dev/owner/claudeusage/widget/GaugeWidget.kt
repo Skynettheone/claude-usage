@@ -120,16 +120,15 @@ class GaugeWidget : GlanceAppWidget() {
     }
 }
 
-/** What every part of one widget needs to know. [wide] and [room] are the space inside its edges and under its title. */
-private class Look(val prefs: WidgetPrefs, val wide: Dp, val room: Dp, val now: Instant, val zone: TimeZone) {
-    val scale = prefs.textSize / 100f
+/** What every part of one widget needs to know. [scale] is how much bigger than normal its text is. [wide] and [room] are the space inside its edges and under its title. */
+private class Look(val prefs: WidgetPrefs, val scale: Float, val wide: Dp, val room: Dp, val now: Instant, val zone: TimeZone) {
     fun shown(a: Account) = glance(a, prefs.showUsed, now, zone)
 }
 
 private val LocalScale = compositionLocalOf { 1f }
 
 @Composable
-private fun Frame(cached: CachedSnapshot?, prefs: WidgetPrefs, paired: Boolean, updating: Boolean, now: Instant) {
+internal fun Frame(cached: CachedSnapshot?, prefs: WidgetPrefs, paired: Boolean, updating: Boolean, now: Instant) {
     val zone = TimeZone.currentSystemDefault()
     val all = cached?.snapshot?.accounts.orEmpty()
     val shown = orderAccounts(all, prefs.mode, prefs.hidden, now)
@@ -140,10 +139,11 @@ private fun Frame(cached: CachedSnapshot?, prefs: WidgetPrefs, paired: Boolean, 
     val side = if (slim) 14.dp else 18.dp
     val edge = if (low) 10.dp else if (slim) 14.dp else 16.dp
     val header = prefs.showHeader && !low
-    val scale = prefs.textSize / 100f
+    // The phone's own font size makes the text bigger too.
+    val scale = prefs.textSize / 100f * LocalContext.current.resources.configuration.fontScale
     val title = if (header) 24.dp * scale + 12.dp else 0.dp
-    val look = Look(prefs, size.width - side * 2, size.height - edge * 2 - title, now, zone)
-    CompositionLocalProvider(LocalScale provides scale) {
+    val look = Look(prefs, scale, size.width - side * 2, size.height - edge * 2 - title, now, zone)
+    CompositionLocalProvider(LocalScale provides prefs.textSize / 100f) {
         Column(
             GlanceModifier.fillMaxSize().appWidgetBackground().background(WidgetLook.card(prefs.opacity)).cornerRadius(28.dp)
                 .padding(horizontal = side, vertical = edge),
@@ -157,7 +157,7 @@ private fun Frame(cached: CachedSnapshot?, prefs: WidgetPrefs, paired: Boolean, 
                 cached == null -> Message("No numbers yet", "They arrive with the next refresh.")
                 all.isEmpty() -> Message("No accounts yet", "Add one in cswap on the laptop.")
                 shown.isEmpty() -> Message("Every account is switched off", "Tap to choose which ones to show.", settings = true)
-                else -> when (widgetShape(look.wide / scale / 1.dp, look.room / scale / 1.dp, prefs.layout)) {
+                else -> when (shape(shown, look)) {
                     WidgetShape.Lines -> Lines(leaderFirst(shown, look), look, look.room, look.wide)
                     WidgetShape.Narrow -> Narrow(shown, look)
                     WidgetShape.Compact -> Compact(shown, look)
@@ -225,7 +225,7 @@ private fun Hero(a: Account, look: Look, modifier: GlanceModifier) {
 private fun Narrow(accounts: List<Account>, look: Look) {
     val first = leader(accounts, look)
     val rest = accounts.filter { it != first }
-    val high = 96.dp * look.scale
+    val high = maxOf(26.dp + 72.dp * look.scale, look.room / 3)
     val under = look.room - high - 8.dp
     when {
         first == null -> Lines(accounts, look, look.room, look.wide)
@@ -234,7 +234,7 @@ private fun Narrow(accounts: List<Account>, look: Look) {
             Hero(first, look, GlanceModifier.fillMaxWidth().height(high))
             Spacer(GlanceModifier.height(8.dp))
             // Rows spread out, but not so far that they stop reading as a list.
-            val tall = minOf(under, 46.dp * look.scale * rest.size)
+            val tall = minOf(under, 64.dp * look.scale * rest.size)
             Box(GlanceModifier.fillMaxWidth().height(tall)) { Lines(rest, look, tall, look.wide) }
         }
     }
@@ -265,7 +265,8 @@ private fun Lines(accounts: List<Account>, look: Look, room: Dp, wide: Dp) {
     val two = accounts.size > fit && wide >= 290.dp * k
     val spots = if (two) fit * 2 else fit
     val lines = if (accounts.size > spots && spots > 1) accounts.take(spots - 1) else accounts.take(spots)
-    val more = accounts.size - lines.size
+    // A single spot goes to an account, with no room to count the others.
+    val more = if (spots > 1) accounts.size - lines.size else 0
     if (!two) return LineColumn(lines, more, look, wide, GlanceModifier.fillMaxSize())
     val gap = 18.dp
     val part = (wide - gap) / 2
@@ -282,7 +283,7 @@ private fun LineColumn(accounts: List<Account>, more: Int, look: Look, wide: Dp,
     Column(modifier, verticalAlignment = Alignment.CenterVertically) {
         accounts.forEach { Line(look.shown(it), GlanceModifier.defaultWeight(), whole = wide >= 170.dp * look.scale) }
         if (more > 0) {
-            Box(GlanceModifier.defaultWeight().fillMaxWidth().clickable(open()), Alignment.CenterStart) { Words("$more more in the app", 12.sp, Quiet) }
+            Box(GlanceModifier.defaultWeight().fillMaxWidth().clickable(open()), Alignment.CenterStart) { Words(if (wide >= 120.dp * look.scale) "$more more in the app" else "$more more", 12.sp, Quiet) }
         }
         repeat(rows - accounts.size - (if (more > 0) 1 else 0)) { Spacer(GlanceModifier.defaultWeight()) }
     }
@@ -296,13 +297,17 @@ private fun Line(g: Glance, modifier: GlanceModifier, whole: Boolean) =
         Words(g.number, 14.sp, g.color, FontWeight.Medium)
     }
 
-/** One tile per account. The rows that fit share the whole height; the others are reached by scrolling. */
+/**
+ * One tile per account. The rows that fit share the whole height; the others are reached by scrolling.
+ * A low tile has the time beside the number, or leaves it out when it is narrow as well.
+ */
 @Composable
 private fun Tiles(accounts: List<Account>, look: Look) {
     val gap = 10.dp
     val rows = accounts.chunked(if (look.wide >= 480.dp * look.scale) 3 else 2)
-    val seen = ((look.room + gap) / (92.dp * look.scale + gap)).toInt().coerceIn(1, rows.size)
-    val high = (look.room + gap) / seen - gap
+    val seen = ((look.room + gap) / (36.dp + 55.dp * look.scale + gap)).toInt().coerceIn(1, rows.size)
+    // A hair less than the whole height, because sizes are rounded up to pixels.
+    val high = (look.room + gap - 1.dp) / seen - gap
     val best = if (look.prefs.showBest) bestAccount(accounts, look.now) else null
     LazyColumn(GlanceModifier.fillMaxSize()) {
         items(rows.size) { i ->
@@ -331,14 +336,32 @@ private fun Tile(g: Glance, wide: Dp, high: Dp, best: Boolean, look: Look) = Col
         Words(g.alias, 13.sp, if (g.blocked) Dim else Palette.text, FontWeight.Medium, GlanceModifier.padding(start = 7.dp))
     }
     Spacer(GlanceModifier.defaultWeight())
-    Row(verticalAlignment = Alignment.Bottom) {
+    val tall = high >= 41.dp + 72.dp * look.scale
+    val color = if (g.runsOut) Palette.amberText else if (g.level == Level.Green && !g.blocked) Palette.greenNote else Quiet
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Words(g.number, 26.sp, g.color, FontWeight.Bold)
         if (g.unit.isNotEmpty()) Words(g.unit, 12.sp, Quiet, modifier = GlanceModifier.padding(start = 5.dp, bottom = 4.dp))
+        if (!tall && wide >= 28.dp + 150.dp * look.scale) {
+            Words(g.short, 12.sp, color, modifier = GlanceModifier.defaultWeight().padding(bottom = 4.dp), align = TextAlign.End)
+        }
     }
     Spacer(GlanceModifier.height(5.dp))
     Bar(g.used, wide - 28.dp)
-    Spacer(GlanceModifier.height(5.dp))
-    Words(g.change, 12.sp, if (g.runsOut) Palette.amberText else if (g.level == Level.Green && !g.blocked) Palette.greenNote else Quiet)
+    if (tall) Words(g.change, 12.sp, color, modifier = GlanceModifier.padding(top = 5.dp))
+}
+
+private fun shape(accounts: List<Account>, look: Look): WidgetShape {
+    // Padding stays as it is when the text gets smaller.
+    val k = maxOf(look.scale, 1f)
+    return widgetShape(look.wide / look.scale / 1.dp, look.room / k / 1.dp, everyHeight(accounts, look) / k / 1.dp, look.prefs.layout)
+}
+
+private fun limits(accounts: List<Account>) = accounts.sumOf { a -> LimitKind.entries.count { a.limits[it] != null } }
+
+/** What [Every] needs at its tightest. */
+private fun everyHeight(accounts: List<Account>, look: Look): Dp {
+    val best = look.prefs.showBest && bestAccount(accounts, look.now) != null
+    return (if (best) 23.dp + 19.dp * look.scale else 0.dp) + (23.dp + 20.dp * look.scale) * accounts.size + 22.dp * look.scale * limits(accounts)
 }
 
 /** Every limit of every account. Height left over shows what resets next, then loosens the rows, so a full screen is filled. */
@@ -347,11 +370,10 @@ private fun Every(snapshot: UsageSnapshot, look: Look) {
     val accounts = snapshot.accounts
     val k = look.scale
     val best = if (look.prefs.showBest) bestAccount(accounts, look.now) else null
-    val limits = accounts.sumOf { a -> LimitKind.entries.count { a.limits[it] != null } }
-    var spare = look.room - (if (best == null) 0.dp else 42.dp * k) - 42.dp * k * accounts.size - 22.dp * k * limits
+    var spare = look.room - everyHeight(accounts, look)
     val soon = upcoming(snapshot, look.now).take(((spare - 34.dp * k) / (24.dp * k)).toInt().coerceIn(0, 5))
     if (soon.isNotEmpty()) spare -= 34.dp * k + 24.dp * k * soon.size
-    val loose = (spare / (limits + 2 * accounts.size)).coerceIn(0.dp, 9.dp)
+    val loose = (spare / (limits(accounts) + 2 * accounts.size)).coerceIn(0.dp, 9.dp)
     LazyColumn(GlanceModifier.fillMaxSize()) {
         if (best != null) item {
             val g = look.shown(best)

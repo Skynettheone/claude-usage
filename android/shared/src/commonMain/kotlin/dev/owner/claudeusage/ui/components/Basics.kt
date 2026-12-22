@@ -207,12 +207,12 @@ fun Value(text: String, color: Color = Palette.muted, chevron: Boolean = false) 
         if (chevron) Icon(Icons.chevronRight, 16.dp, Palette.faint, Modifier.offset(x = 5.dp))
     }
 
-/** A row that turns something on or off. The whole row is the target. */
+/** A row that turns something on or off. The whole row is the target, but only the switch answers the touch. */
 @Composable
 fun SwitchRow(title: String, detail: String, icon: ImageVector, on: Boolean, onChange: (Boolean) -> Unit) = ListRow(
     title,
     { Icon(icon, 20.dp, Palette.muted) },
-    modifier = Modifier.toggleable(on, role = Role.Switch, onValueChange = onChange),
+    modifier = Modifier.toggleable(on, null, null, role = Role.Switch, onValueChange = onChange),
     trailing = { Switch(on) },
 ) { Detail(detail) }
 

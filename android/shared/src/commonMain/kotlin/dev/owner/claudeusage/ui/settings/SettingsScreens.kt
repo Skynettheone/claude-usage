@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -135,7 +137,9 @@ fun SettingsScreen(
         }, trailing = { Value("", chevron = true) })
         ListRow(
             "Numbers show", { Icon(Icons.percent, 20.dp, Palette.muted) },
-            onClick = { onChange { it.copy(widget = it.widget.copy(showUsed = !it.widget.showUsed)) } },
+            modifier = Modifier.clickable(null, null, role = Role.Button) {
+                onChange { it.copy(widget = it.widget.copy(showUsed = !it.widget.showUsed)) }
+            },
             trailing = { Value(if (widget.showUsed) "% used" else "% left", Palette.text) },
         ) { Detail("Tap to switch") }
     }
