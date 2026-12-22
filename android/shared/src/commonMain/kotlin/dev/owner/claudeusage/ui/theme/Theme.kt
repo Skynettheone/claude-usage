@@ -29,6 +29,9 @@ object Palette {
     val text = Color(0xFFEDEDED)
     val muted = Color(0xFF8E8E93)
     val soft = Color(0xFFB0B0B5)
+
+    /** Hints in empty fields, and marks with nothing to show. */
+    val faint = Color(0xFF77777D)
     val iconTile = Color(0xFF232327)
     val spark = Color(0xFFD97757)
     val greenText = Color(0xFF6FD08C)
@@ -67,7 +70,7 @@ fun textStyle(
     weight: FontWeight = FontWeight.Normal,
     color: Color = Palette.text,
     lineHeight: TextUnit = TextUnit.Unspecified,
-    letterSpacing: TextUnit = 0.sp,
+    letterSpacing: TextUnit = (-0.011).em,
     align: TextAlign = TextAlign.Unspecified,
     tabular: Boolean = false,
 ) = TextStyle(
@@ -99,7 +102,7 @@ fun Label(
     overflow = TextOverflow.Ellipsis,
 )
 
-/** The 30 px bold heading of the pairing screens. */
+/** The heading of the pairing screens. */
 @Composable
 fun Heading(text: String, modifier: Modifier = Modifier) =
-    BasicText(text, modifier, textStyle(30.sp, FontWeight.Bold, lineHeight = 1.15.em, letterSpacing = (-0.025).em))
+    BasicText(text, modifier, textStyle(28.sp, FontWeight.SemiBold, lineHeight = 1.18.em, letterSpacing = (-0.022).em))

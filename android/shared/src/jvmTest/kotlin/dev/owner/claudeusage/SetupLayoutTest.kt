@@ -41,23 +41,27 @@ class SetupLayoutTest {
         val b = bounds(second)
         assertEquals(a.height, b.height, "button heights")
         assertEquals(a.width, b.width, "button widths")
-        assertEquals(12.dp, b.top - a.bottom, "gap between buttons")
+        assertEquals(10.dp, b.top - a.bottom, "gap between buttons")
         assertCentred(first, a, beside)
         assertCentred(second, b)
     }
 
     @Test
-    fun `the command has room above the divider`() = runComposeUiTest {
+    fun `rows share one text edge and spacing keeps them apart`() = runComposeUiTest {
         setContent { GaugeTheme { ConnectScreen(null, checking = false, {}, {}) } }
-        // 10 inside the code box, then 14 on each side of the divider.
-        val gap = bounds("Scan the code it shows").top - bounds("usage-widget pair").bottom
-        assertTrue(gap >= 38.dp, "only $gap between the rows")
+        val lines = listOf(
+            "On the laptop, run", "usage-widget pair", "Scan the code it shows", "It carries your private link and key",
+        ).map { bounds(it) }
+        assertEquals(1, lines.map { it.left }.distinct().size, "text edges ${lines.map { it.left }}")
+        val within = lines[1].top - lines[0].bottom
+        val between = lines[2].top - lines[1].bottom
+        assertTrue(between >= within * 5, "rows are $between apart, lines $within")
     }
 
     @Test
     fun `status lines are centred over matching buttons`() = runComposeUiTest {
         setContent { GaugeTheme { ConnectScreen("No answer.", checking = false, {}, {}) } }
-        assertSameButtons("Scan code", "Enter link and key instead", beside = 30.dp)
+        assertSameButtons("Scan code", "Enter link and key instead", beside = 26.dp)
         assertCentred("No answer.", bounds("Scan code"))
         assertEquals(16.dp, bounds("Scan code").top - bounds("Your Claude logins never leave the laptop.").bottom)
     }
@@ -70,10 +74,10 @@ class SetupLayoutTest {
         listOf("Link" to "usage-widget status", "Key" to "usage-widget secret phone").forEach { (name, command) ->
             val title = onNodeWithText(name).getUnclippedBoundsInRoot()
             val box = onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
-            assertEquals(title.left, box.left, "$name lines up with its box")
-            assertEquals(title.left, bounds(command).left, "the $name command lines up with its box")
-            assertEquals(48.dp, box.height, "$name box height")
-            assertEquals(10.dp, box.top - bounds(command).bottom, "gap above the $name box")
+            assertEquals(title.left, box.left, "$name lines up with its text")
+            assertEquals(24.dp, title.left, "$name sits on the page edge")
+            assertEquals(box.right, bounds(command).right, "the $name command ends where its line does")
+            assertEquals(48.dp, box.height, "$name height")
         }
     }
 
