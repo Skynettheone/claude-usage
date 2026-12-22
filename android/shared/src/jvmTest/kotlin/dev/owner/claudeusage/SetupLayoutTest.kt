@@ -75,7 +75,7 @@ class SetupLayoutTest {
             val title = onNodeWithText(name).getUnclippedBoundsInRoot()
             val box = onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
             assertEquals(title.left, box.left, "the $name box lines up with its name")
-            assertEquals(24.dp, title.left, "$name sits on the page edge")
+            assertEquals(20.dp, title.left, "$name sits on the page edge")
             assertEquals(box.right, bounds(command).right, "the $name command ends where its box does")
             assertEquals(60.dp, box.height, "$name box and the gap above it")
         }

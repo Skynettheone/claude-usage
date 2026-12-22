@@ -4,7 +4,10 @@ import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import dev.owner.claudeusage.data.DataStoreText
+import dev.owner.claudeusage.data.HistoryStore
 import dev.owner.claudeusage.data.KeystoreVault
+import dev.owner.claudeusage.data.Recorder
+import dev.owner.claudeusage.data.SettingsStore
 import dev.owner.claudeusage.data.UsageApi
 import dev.owner.claudeusage.data.UsageRepository
 import dev.owner.claudeusage.ui.GaugeModel
@@ -22,11 +25,22 @@ class GaugeApplication : Application() {
             vault = KeystoreVault(DataStoreText(this, "pairing")),
             store = DataStoreText(this, "usage"),
             isOnline = ::isOnline,
+            onFresh = { prev, next, now -> recorder.record(prev, next, now) },
         )
     }
 
+    val settings by lazy { SettingsStore(DataStoreText(this, "settings")) }
+
+    private val recorder by lazy {
+        Recorder(HistoryStore(DataStoreText(this, "history")), DataStoreText(this, "burn"), DataStoreText(this, "sent"), settings)
+    }
+
     val model by lazy {
-        GaugeModel(repository, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) { RefreshWorker.schedule(this) }
+        GaugeModel(
+            repository, recorder, settings, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            onPaired = { RefreshWorker.schedule(this) },
+            onDisconnected = { RefreshWorker.cancel(this) },
+        )
     }
 
     private fun isOnline(): Boolean {

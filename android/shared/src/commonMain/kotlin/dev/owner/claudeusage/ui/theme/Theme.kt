@@ -6,6 +6,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -20,26 +22,36 @@ import dev.owner.claudeusage.res.Res
 import dev.owner.claudeusage.res.inter
 import org.jetbrains.compose.resources.Font
 
-/** The boards' soft-dark colours (design §8). */
+/** Linear's near-black page and quiet surfaces, with the boards' colours for how full a limit is. */
 object Palette {
-    val background = Color(0xFF0B0B0C)
-    val card = Color(0xFF18181A)
-    val border = Color(0xFF2A2A2D)
-    val divider = Color(0xFF242428)
-    val text = Color(0xFFEDEDED)
-    val muted = Color(0xFF8E8E93)
-    val soft = Color(0xFFB0B0B5)
+    val background = Color(0xFF08090A)
+    val card = Color(0xFF111214)
+    val border = Color(0xFF1F2124)
+
+    /** Tracks, switches that are off, and buttons that can't be pressed. */
+    val raised = Color(0xFF26282C)
+
+    /** Bars of a chart that aren't the chosen one. */
+    val chart = Color(0xFF4B4F57)
+
+    /** The navigation bar, its edge, and the tab you are on. */
+    val navBar = Color(0xFF17181B)
+    val navEdge = Color(0xFF2B2D32)
+    val lit = Color(0xFF2A2C31)
+
+    val text = Color(0xFFF7F8F8)
+    val muted = Color(0xFF8A8F98)
 
     /** Hints in empty fields, and marks with nothing to show. */
-    val faint = Color(0xFF77777D)
-    val iconTile = Color(0xFF232327)
+    val faint = Color(0xFF6B7079)
     val spark = Color(0xFFD97757)
     val greenText = Color(0xFF6FD08C)
     val greenNote = Color(0xFF8FD9A6)
-    val greenTile = Color(0xFF12261A)
+    val greenCard = Color(0xFF0E1912)
+    val greenEdge = Color(0xFF1B3324)
     val amberText = Color(0xFFF5B73B)
-    val amberTile = Color(0xFF3A2C10)
     val redText = Color(0xFFF47A7D)
+    val blueText = Color(0xFF82B4FF)
 
     fun bar(level: Level) = when (level) {
         Level.Green -> Color(0xFF2FB457)
@@ -94,15 +106,16 @@ fun Label(
     lineHeight: TextUnit = TextUnit.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
     align: TextAlign = TextAlign.Unspecified,
+    tabular: Boolean = false,
 ) = BasicText(
     text,
     modifier,
-    textStyle(size, weight, color, lineHeight, align = align),
+    textStyle(size, weight, color, lineHeight, align = align, tabular = tabular),
     maxLines = maxLines,
     overflow = TextOverflow.Ellipsis,
 )
 
-/** The heading of the pairing screens. */
+/** The large title of a screen. */
 @Composable
 fun Heading(text: String, modifier: Modifier = Modifier) =
-    BasicText(text, modifier, textStyle(28.sp, FontWeight.SemiBold, lineHeight = 1.18.em, letterSpacing = (-0.022).em))
+    BasicText(text, modifier.semantics { heading() }, textStyle(28.sp, FontWeight.SemiBold, lineHeight = 1.18.em, letterSpacing = (-0.022).em))

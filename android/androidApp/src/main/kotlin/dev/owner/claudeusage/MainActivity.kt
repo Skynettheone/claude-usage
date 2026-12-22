@@ -15,8 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import dev.owner.claudeusage.scan.Viewfinder
 import dev.owner.claudeusage.ui.GaugeApp
-import dev.owner.claudeusage.ui.GaugeModel
-import dev.owner.claudeusage.ui.setup.PairingState
 
 class MainActivity : ComponentActivity() {
     private val model get() = (application as GaugeApplication).model
@@ -26,12 +24,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
             val pairing = model.pairing
-            val place by model.place.collectAsState()
+            val places by model.places.collectAsState()
             val state by pairing.state.collectAsState()
-            BackHandler(
-                place == GaugeModel.Place.Setup && (state is PairingState.Scanning || state is PairingState.Manual),
-                pairing::back,
-            )
+            BackHandler(model.canGoBack(places, state), model::back)
             val askForCamera = rememberLauncherForActivityResult(RequestPermission()) { allowed ->
                 if (allowed) pairing.scan() else pairing.cameraRefused()
             }

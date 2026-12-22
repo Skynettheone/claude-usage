@@ -53,6 +53,8 @@ import dev.owner.claudeusage.domain.UsageSnapshot
 import dev.owner.claudeusage.domain.bindingPct
 import dev.owner.claudeusage.domain.orderAccounts
 import dev.owner.claudeusage.ui.components.Command
+import dev.owner.claudeusage.ui.components.Detail
+import dev.owner.claudeusage.ui.components.Group
 import dev.owner.claudeusage.ui.components.ListRow
 import dev.owner.claudeusage.ui.components.PrimaryButton
 import dev.owner.claudeusage.ui.components.SecondaryButton
@@ -67,9 +69,15 @@ import dev.owner.claudeusage.ui.theme.textStyle
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** Board 1. [checking] shows while a scanned code is tried against the Worker. */
+/** Board 1. [checking] shows while a scanned code is tried against the Worker. [onCancel] is there when the phone is already paired. */
 @Composable
-fun ConnectScreen(error: String?, checking: Boolean, onScan: () -> Unit, onManual: () -> Unit) = SetupPage(
+fun ConnectScreen(
+    error: String?,
+    checking: Boolean,
+    onScan: () -> Unit,
+    onManual: () -> Unit,
+    onCancel: (() -> Unit)? = null,
+) = SetupPage(
     Icons.spark, Palette.spark,
     title = "Connect to\nyour laptop",
     text = "Pair once. After that the app and widgets stay current, even when the laptop is off.",
@@ -80,11 +88,14 @@ fun ConnectScreen(error: String?, checking: Boolean, onScan: () -> Unit, onManua
     buttons = {
         PrimaryButton(if (checking) "Connecting…" else "Scan code", onScan, Icons.scan, enabled = !checking)
         SecondaryButton("Enter link and key instead", onManual)
+        if (onCancel != null) SecondaryButton("Keep the current pairing", onCancel)
     },
 ) {
-    ListRow({ Icon(Icons.terminal, 20.dp, Palette.muted) }, "On the laptop, run") { Command("usage-widget pair") }
-    ListRow({ Icon(Icons.scan, 20.dp, Palette.muted) }, "Scan the code it shows") {
-        Label("It carries your private link and key", 13.sp, color = Palette.muted)
+    Group {
+        ListRow("On the laptop, run", { Icon(Icons.terminal, 20.dp, Palette.muted) }) { Command("usage-widget pair") }
+        ListRow("Scan the code it shows", { Icon(Icons.scan, 20.dp, Palette.muted) }) {
+            Detail("It carries your private link and key")
+        }
     }
 }
 
@@ -161,7 +172,7 @@ fun ConnectedScreen(
             }
         },
     ) {
-        accounts.forEach { AccountRow(it) }
+        if (accounts.isNotEmpty()) Group { accounts.forEach { AccountRow(it) } }
         if (accounts.any { it.cloudBackup == CloudBackup.None }) {
             Label(
                 "\"No backup\" means this account can't be checked while the laptop is off. You can add it later in Settings.",
@@ -173,8 +184,8 @@ fun ConnectedScreen(
 
 @Composable
 private fun AccountRow(a: Account) = ListRow(
-    mark = { UsageMark(bindingPct(a)) },
-    title = a.alias,
+    a.alias,
+    { UsageMark(bindingPct(a)) },
     trailing = {
         when (a.cloudBackup) {
             CloudBackup.Ready -> Box(Modifier.semantics { contentDescription = "Cloud backup ready" }) {
@@ -185,13 +196,13 @@ private fun AccountRow(a: Account) = ListRow(
         }
     },
 ) {
-    val details = listOfNotNull(a.email, a.plan).joinToString(" · ")
+    val details = listOfNotNull(a.email, a.plan).joinToString(", ")
     if (details.isNotEmpty()) Label(details, 13.sp, color = Palette.muted, maxLines = 1)
 }
 
 /** The layout every setup screen shares, spacing included. Scrolls when the content is taller than the screen. */
 @Composable
-private fun SetupPage(
+internal fun SetupPage(
     icon: ImageVector,
     iconTint: Color,
     title: String,
@@ -202,7 +213,7 @@ private fun SetupPage(
 ) = BoxWithConstraints(Modifier.fillMaxSize().background(Palette.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
-            .padding(start = 24.dp, top = 48.dp, end = 24.dp, bottom = 32.dp),
+            .padding(start = 20.dp, top = 48.dp, end = 20.dp, bottom = 32.dp),
     ) {
         Icon(icon, 32.dp, iconTint)
         Heading(title, Modifier.padding(top = 28.dp, bottom = 10.dp))
@@ -254,7 +265,7 @@ private fun Field(
             Box(
                 Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(min = 50.dp)
                     .background(Palette.card, FieldShape)
-                    .border(1.dp, if (focused) Palette.muted else Color.Transparent, FieldShape)
+                    .border(1.dp, if (focused) Palette.muted else Palette.border, FieldShape)
                     .padding(horizontal = 16.dp),
                 Alignment.CenterStart,
             ) {
