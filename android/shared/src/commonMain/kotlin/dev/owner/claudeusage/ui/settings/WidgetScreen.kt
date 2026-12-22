@@ -1,5 +1,8 @@
 package dev.owner.claudeusage.ui.settings
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -13,16 +16,20 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -46,8 +53,12 @@ import dev.owner.claudeusage.ui.components.SectionTitle
 import dev.owner.claudeusage.ui.theme.Icon
 import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Label
+import dev.owner.claudeusage.ui.theme.Motion
 import dev.owner.claudeusage.ui.theme.Palette
 import kotlin.time.Instant
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** Board 8: which accounts the widgets show, in what order, and on what background. */
 @Composable
@@ -103,6 +114,13 @@ private fun Accounts(aliases: List<String>, prefs: WidgetPrefs, onChange: ((Widg
     var offset by remember { mutableFloatStateOf(0f) }
     var rowHeight by remember { mutableIntStateOf(1) }
     val order by rememberUpdatedState(draft ?: aliases)
+    val scope = rememberCoroutineScope()
+    var settling by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(aliases) {
+        // The saved order has arrived; the dropped row may still be gliding into place.
+        snapshotFlow { dragged }.first { it == null }
+        draft = null
+    }
 
     fun save(list: List<String>) = onChange { it.copy(order = list, ownOrder = true) }
 
@@ -117,13 +135,16 @@ private fun Accounts(aliases: List<String>, prefs: WidgetPrefs, onChange: ((Widg
             key(alias) {
                 val lifted = dragged == alias
                 val shown = alias !in prefs.hidden
+                val place by animateFloatAsState(i.toFloat(), Motion.glide())
+                val lift by animateColorAsState(if (lifted) Palette.raised else Palette.raised.copy(alpha = 0f))
                 ListRow(
                     alias,
                     { Checkbox(shown) },
                     if (shown) Palette.text else Palette.muted,
                     Modifier.onSizeChanged { rowHeight = it.height }.zIndex(if (lifted) 1f else 0f)
-                        .graphicsLayer { translationY = if (lifted) offset else 0f }
-                        .then(if (lifted) Modifier.background(Palette.raised) else Modifier)
+                        // A row that changes places glides there from its old one.
+                        .graphicsLayer { translationY = if (lifted) offset else (place - i) * rowHeight }
+                        .drawBehind { drawRect(lift) }
                         .toggleable(shown, role = Role.Checkbox) { on ->
                             onChange { it.copy(hidden = if (on) it.hidden - alias else it.hidden + alias) }
                         }
@@ -141,11 +162,13 @@ private fun Accounts(aliases: List<String>, prefs: WidgetPrefs, onChange: ((Widg
                                     .pointerInput(alias) {
                                         val finish = {
                                             draft?.let(::save)
-                                            dragged = null
-                                            draft = null
+                                            settling = scope.launch {
+                                                animate(offset, 0f, animationSpec = Motion.glide()) { value, _ -> offset = value }
+                                                dragged = null
+                                            }
                                         }
                                         detectVerticalDragGestures(
-                                            onDragStart = { dragged = alias; offset = 0f; draft = order },
+                                            onDragStart = { settling?.cancel(); dragged = alias; offset = 0f; draft = order },
                                             onDragEnd = finish,
                                             onDragCancel = finish,
                                         ) { change, dy ->
@@ -176,7 +199,11 @@ private fun Accounts(aliases: List<String>, prefs: WidgetPrefs, onChange: ((Widg
 private val BoxShape = RoundedCornerShape(6.dp)
 
 @Composable
-private fun Checkbox(on: Boolean) = Box(
-    if (on) Modifier.size(20.dp).background(Palette.text, BoxShape) else Modifier.size(20.dp).border(1.5.dp, Palette.faint, BoxShape),
-    Alignment.Center,
-) { if (on) Icon(Icons.check, 14.dp, Palette.background) }
+private fun Checkbox(on: Boolean) {
+    val at by animateFloatAsState(if (on) 1f else 0f, Motion.glide())
+    Box(
+        Modifier.size(20.dp).border(1.5.dp, if (on) Palette.text else Palette.faint, BoxShape)
+            .graphicsLayer { alpha = at }.background(Palette.text, BoxShape),
+        Alignment.Center,
+    ) { Icon(Icons.check, 14.dp, Palette.background, Modifier.graphicsLayer { scaleX = at; scaleY = at }) }
+}

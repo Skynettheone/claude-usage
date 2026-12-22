@@ -1,10 +1,15 @@
 package dev.owner.claudeusage.ui.usage
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,6 +60,7 @@ import dev.owner.claudeusage.domain.formatReset
 import dev.owner.claudeusage.domain.formatSpan
 import dev.owner.claudeusage.domain.isStale
 import dev.owner.claudeusage.domain.laptopOffFor
+import dev.owner.claudeusage.domain.laptopOffId
 import dev.owner.claudeusage.domain.nextToFree
 import dev.owner.claudeusage.domain.orderAccounts
 import dev.owner.claudeusage.domain.tileKey
@@ -71,10 +80,11 @@ import dev.owner.claudeusage.ui.theme.Icon
 import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Label
 import dev.owner.claudeusage.ui.theme.Palette
+import dev.owner.claudeusage.ui.theme.Reveal
 import dev.owner.claudeusage.ui.wording
-import kotlinx.datetime.TimeZone
 import kotlin.math.roundToInt
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 
 /** Where a tap on the Usage screen leads. */
 class UsageActions(
@@ -83,9 +93,11 @@ class UsageActions(
     val account: (alias: String) -> Unit = {},
     val alerts: () -> Unit = {},
     val cloud: () -> Unit = {},
+    val dismiss: (id: String) -> Unit = {},
+    val dismissProblem: () -> Unit = {},
 )
 
-/** Boards 3, 9 and 10: every account and limit, and anything wrong at the top. */
+/** Boards 3, 9 and 10: every account and limit, and anything wrong at the top until it is swiped away. */
 @Composable
 fun UsageScreen(
     cached: CachedSnapshot?,
@@ -94,6 +106,7 @@ fun UsageScreen(
     actions: UsageActions,
     now: Instant,
     zone: TimeZone = TimeZone.currentSystemDefault(),
+    dismissed: Set<String> = emptySet(),
 ) = PullToRefresh(actions.refresh) {
     Page(
         "Claude usage",
@@ -102,31 +115,36 @@ fun UsageScreen(
     ) {
         val snapshot = cached?.snapshot
         val off = snapshot?.let { laptopOffFor(it, now) }
-        Column(Modifier.padding(top = 24.dp), Arrangement.spacedBy(10.dp)) {
-            Problem(lastResult, cached, now, actions)
+        val gap = Modifier.padding(top = 10.dp)
+        Column(Modifier.padding(top = 14.dp)) {
+            Reveal(lastResult.takeIf { it != RefreshResult.Ok }) { Box(gap) { Problem(it, cached, now, actions) } }
             if (snapshot == null) {
-                if (refreshing) Label("Getting your usage…", 15.sp, color = Palette.muted)
+                if (refreshing) Label("Getting your usage…", 15.sp, gap, color = Palette.muted)
             } else if (snapshot.accounts.isEmpty()) {
-                NoAccounts()
+                Box(gap) { NoAccounts() }
             } else {
-                if (off != null) {
-                    Notice(
-                        Icons.laptop, Palette.blueText, "Laptop off for ${formatSpan(off)}",
-                        if (snapshot.accounts.any { it.source == Source.Cloud }) "The cloud is checking your accounts instead."
-                        else "No account has cloud backup, so these are the last laptop numbers.",
-                    )
+                Reveal(off?.takeIf { laptopOffId(snapshot) !in dismissed }) {
+                    Box(gap) {
+                        Notice(
+                            Icons.laptop, Palette.blueText, "Laptop off for ${formatSpan(it)}",
+                            if (snapshot.accounts.any { a -> a.source == Source.Cloud }) "The cloud is checking your accounts instead."
+                            else "No account has cloud backup, so these are the last laptop numbers.",
+                            onSwipe = { actions.dismiss(laptopOffId(snapshot)) },
+                        )
+                    }
                 }
-                BestNow(snapshot.accounts, now, zone, actions.account)
+                Box(gap) { BestNow(snapshot.accounts, now, zone, actions.account) }
                 // An account that runs out early says so on its own card below.
-                val needs = attention(snapshot, now).filter { it !is Attention.RunsOut }
-                if (needs.isNotEmpty()) NeedsYou(needs, now, zone, actions)
+                val needs = attention(snapshot, now).filter { it !is Attention.RunsOut && it.id !in dismissed }
+                Reveal(needs.ifEmpty { null }) { Box(gap) { NeedsYou(it, now, zone, actions) } }
             }
         }
         if (snapshot != null && snapshot.accounts.isNotEmpty()) {
             SectionTitle("Accounts") { Label("Most usable first", 13.sp, color = Palette.muted) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 orderAccounts(snapshot.accounts, OrderMode.MostUsable, emptySet(), now).forEach {
-                    AccountCard(it, off != null, now, zone, { actions.account(it.alias) }, actions.cloud)
+                    // Keeps each account's gauges its own when the order changes.
+                    key(it.alias) { AccountCard(it, off != null, now, zone, { actions.account(it.alias) }, actions.cloud) }
                 }
             }
             Legend(snapshot.accounts)
@@ -136,13 +154,18 @@ fun UsageScreen(
 
 @Composable
 private fun RefreshButton(refreshing: Boolean, onRefresh: () -> Unit) {
-    // Composed only while refreshing, so an idle screen draws nothing.
-    val turn = if (refreshing) {
-        val angle by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
-        Modifier.graphicsLayer { rotationZ = angle }
-    } else {
-        Modifier
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(refreshing) {
+        if (refreshing) {
+            angle.snapTo(0f)
+            angle.animateTo(360f, infiniteRepeatable(tween(900, easing = LinearEasing)))
+        } else if (angle.value > 0f) {
+            // Finishes the turn it is on instead of snapping upright.
+            angle.animateTo(360f, tween(450, easing = LinearOutSlowInEasing))
+            angle.snapTo(0f)
+        }
     }
+    val turn = Modifier.graphicsLayer { rotationZ = angle.value }
     // The arrow itself ends on the page edge, above the cards' right side; its touch area reaches past it.
     IconButton(Icons.refresh, "Refresh", onRefresh, Modifier.offset(x = 15.dp), enabled = !refreshing, iconModifier = turn)
 }
@@ -166,22 +189,25 @@ private fun Age(cached: CachedSnapshot, refreshing: Boolean, now: Instant) {
 }
 
 @Composable
-private fun Problem(result: RefreshResult?, cached: CachedSnapshot?, now: Instant, actions: UsageActions) {
+private fun Problem(result: RefreshResult, cached: CachedSnapshot?, now: Instant, actions: UsageActions) {
     val showing = cached?.let { "These numbers are from ${formatAge(it.fetchedLocallyAt, now).let { age -> if (age == "now") "just now" else age }}." }
         ?: "There are no saved numbers yet."
     when (result) {
         RefreshResult.Offline -> Notice(
             Icons.offline, Palette.amberText, "No internet",
-            "$showing Limits that should have reset since then say probably reset.", "Try again", actions.refresh,
+            "$showing Limits that should have reset since then say probably reset.",
+            "Try again", actions.refresh, actions.dismissProblem,
         )
         RefreshResult.Unreachable -> Notice(
-            Icons.cloud, Palette.amberText, "Can't reach your Worker", showing, "Try again", actions.refresh,
+            Icons.cloud, Palette.amberText, "Can't reach your Worker", showing,
+            "Try again", actions.refresh, actions.dismissProblem,
         )
         RefreshResult.Unauthorized, RefreshResult.NotPaired -> Notice(
             Icons.key, Palette.redText, "This phone's key was refused",
-            "It may have been replaced on the laptop. Pair again to get new numbers.", "Pair again", actions.pair,
+            "It may have been replaced on the laptop. Pair again to get new numbers.",
+            "Pair again", actions.pair, actions.dismissProblem,
         )
-        RefreshResult.Ok, null -> {}
+        RefreshResult.Ok -> {}
     }
 }
 
@@ -230,16 +256,21 @@ private fun Headline(name: String, alias: String, number: String, under: String,
     }
 }
 
-/** The first thing that needs the owner, and how many more there are. */
+/** The first thing that needs the owner, and how many more there are. Swiping it away brings the next one. */
 @Composable
-private fun NeedsYou(needs: List<Attention>, now: Instant, zone: TimeZone, actions: UsageActions) {
-    val first = needs.first()
+private fun NeedsYou(needs: List<Attention>, now: Instant, zone: TimeZone, actions: UsageActions) = AnimatedContent(
+    needs,
+    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(100)) using SizeTransform(clip = false) },
+    contentKey = { it.first().id },
+) {
+    val first = it.first()
     val words = first.wording(null, now, zone)
-    val more = needs.size - 1
+    val more = it.size - 1
     Notice(
         words.icon, words.tint, words.title, words.text,
         if (more > 0) "$more more in Alerts" else null,
         if (more > 0) actions.alerts else { { actions.account(first.alias) } },
+        onSwipe = { actions.dismiss(first.id) },
     )
 }
 

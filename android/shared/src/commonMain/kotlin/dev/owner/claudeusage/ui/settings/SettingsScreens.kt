@@ -1,5 +1,10 @@
 package dev.owner.claudeusage.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,9 +42,10 @@ import dev.owner.claudeusage.ui.setup.SetupPage
 import dev.owner.claudeusage.ui.theme.Icon
 import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Label
+import dev.owner.claudeusage.ui.theme.Motion
 import dev.owner.claudeusage.ui.theme.Palette
-import kotlinx.datetime.LocalTime
 import kotlin.time.Instant
+import kotlinx.datetime.LocalTime
 
 val NIGHT = QuietHours(LocalTime(0, 0), LocalTime(7, 0))
 
@@ -205,5 +211,5 @@ fun DisconnectScreen(onDisconnect: () -> Unit, onKeep: () -> Unit) = SetupPage(
 /** A row of a list where exactly one is chosen. */
 @Composable
 internal fun ChoiceMark(on: Boolean) = Row(verticalAlignment = Alignment.CenterVertically) {
-    if (on) Icon(Icons.check, 18.dp, Palette.text)
+    AnimatedVisibility(on, enter = scaleIn(Motion.glide(), 0.5f) + fadeIn(), exit = fadeOut(tween(100))) { Icon(Icons.check, 18.dp, Palette.text) }
 }

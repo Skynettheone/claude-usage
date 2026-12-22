@@ -5,12 +5,12 @@ import dev.owner.claudeusage.domain.CloudBackup
 import dev.owner.claudeusage.domain.Limit
 import dev.owner.claudeusage.domain.LimitKind
 import dev.owner.claudeusage.domain.Upcoming
+import dev.owner.claudeusage.domain.alertIds
 import dev.owner.claudeusage.domain.attention
 import dev.owner.claudeusage.domain.formatMoment
 import dev.owner.claudeusage.domain.laptopOffFor
 import dev.owner.claudeusage.domain.pointsAhead
 import dev.owner.claudeusage.domain.upcoming
-import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -18,8 +18,22 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 
 class OverviewTest {
+    @Test
+    fun alertsAreNamedByOccurrence() {
+        fun ids(expires: Instant, seen: Instant) = alertIds(
+            snapshot(account("a", loginExpiresAt = expires).copy(cloudBackup = CloudBackup.TokenInvalid)).copy(laptopLastSeen = seen), NOW,
+        )
+        val first = ids(NOW + 1.days, NOW - 2.hours)
+        assertEquals(setOf("expiring a ${NOW + 1.days}", "token a", "laptop ${NOW - 2.hours}"), first)
+        // A new expiry and a new time off are new alerts; a laptop that is sending isn't one.
+        assertEquals(setOf("token a"), first intersect ids(NOW + 2.days, NOW - 1.hours))
+        assertEquals(setOf("expired a ${NOW - 1.days}", "token a"), ids(NOW - 1.days, NOW))
+    }
+
     private val fast = Limit(72.0, NOW + 5.days, 18.0, NOW + 11.hours, willLastToReset = false)
 
     @Test

@@ -1,5 +1,6 @@
 package dev.owner.claudeusage.ui.theme
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.owner.claudeusage.domain.Level
@@ -60,6 +62,9 @@ object Palette {
     }
 }
 
+/** The space between a page's cards and the sides of the screen. */
+val PageEdge = 20.dp
+
 private val LocalFont = staticCompositionLocalOf<FontFamily> { FontFamily.Default }
 
 @Composable
@@ -69,7 +74,7 @@ fun GaugeTheme(content: @Composable () -> Unit) {
             Font(Res.font.inter, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
         },
     )
-    CompositionLocalProvider(LocalFont provides inter, content = content)
+    CompositionLocalProvider(LocalFont provides inter, LocalIndication provides PressLight, content = content)
 }
 
 /**

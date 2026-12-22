@@ -10,8 +10,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 
+/** [dismissed] holds the ids of the alerts that were swiped off the Usage screen and are still going on. */
 @Serializable
-data class AppSettings(val notify: NotifyPrefs = NotifyPrefs(), val widget: WidgetPrefs = WidgetPrefs())
+data class AppSettings(
+    val notify: NotifyPrefs = NotifyPrefs(),
+    val widget: WidgetPrefs = WidgetPrefs(),
+    val dismissed: Set<String> = emptySet(),
+)
 
 /** [order] is the owner's own order, used while [ownOrder] is on. Accounts that aren't in it come after it. */
 @Serializable

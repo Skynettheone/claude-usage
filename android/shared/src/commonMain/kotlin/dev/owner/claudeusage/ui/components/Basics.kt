@@ -1,5 +1,7 @@
 package dev.owner.claudeusage.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +27,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -53,7 +57,9 @@ import dev.owner.claudeusage.domain.level
 import dev.owner.claudeusage.ui.theme.Icon
 import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Label
+import dev.owner.claudeusage.ui.theme.Motion
 import dev.owner.claudeusage.ui.theme.Palette
+import dev.owner.claudeusage.ui.theme.rememberFill
 import dev.owner.claudeusage.ui.theme.textStyle
 import kotlin.math.roundToInt
 
@@ -142,12 +148,16 @@ fun SwitchRow(title: String, detail: String, icon: ImageVector, on: Boolean, onC
 ) { Detail(detail) }
 
 @Composable
-private fun Switch(on: Boolean) = Box(
-    Modifier.size(42.dp, 26.dp).background(if (on) Palette.text else Palette.raised, CircleShape).padding(3.dp),
-    if (on) Alignment.CenterEnd else Alignment.CenterStart,
-) { Box(Modifier.size(20.dp).background(if (on) Palette.background else Palette.muted, CircleShape)) }
+private fun Switch(on: Boolean) {
+    val at by animateFloatAsState(if (on) 1f else 0f, Motion.glide())
+    Canvas(Modifier.size(42.dp, 26.dp)) {
+        drawRoundRect(lerp(Palette.raised, Palette.text, at), cornerRadius = CornerRadius(size.height / 2))
+        val end = size.height / 2
+        drawCircle(lerp(Palette.muted, Palette.background, at), 10.dp.toPx(), Offset(end + at * (size.width - 2 * end), end))
+    }
+}
 
-/** Something the reader should know, with what to do about it. The whole card is the target. */
+/** Something the reader should know, with what to do about it. The whole card is the target, and [onSwipe] lets it be swiped away. */
 @Composable
 fun Notice(
     icon: ImageVector,
@@ -156,7 +166,8 @@ fun Notice(
     text: String,
     action: String? = null,
     onClick: (() -> Unit)? = null,
-) = Card(onClick = onClick) {
+    onSwipe: (() -> Unit)? = null,
+) = Card(if (onSwipe == null) Modifier else Modifier.swipeAway(onSwipe), onClick = onClick) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(icon, 20.dp, tint)
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
@@ -177,25 +188,27 @@ fun Notice(
 fun UsageMark(pct: Double?, old: Boolean = false) {
     val color = if (pct == null || old) Palette.faint else Palette.bar(level(pct))
     val text = pct?.let { "${it.roundToInt()}% used" } ?: "usage not known"
+    val fill by rememberFill(pct ?: 0.0)
     Canvas(Modifier.size(16.dp).semantics { contentDescription = text }) {
         val line = 1.75.dp.toPx()
         drawCircle(color, (size.minDimension - line) / 2, style = Stroke(line))
         val inset = 3.5.dp.toPx()
-        val sweep = 360f * ((pct ?: 0.0) / 100).coerceIn(0.0, 1.0).toFloat()
+        val sweep = 360f * (fill / 100).coerceIn(0f, 1f)
         drawArc(color, -90f, sweep, true, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset))
     }
 }
 
 /** How full a limit is. [pace] draws the white mark where an even pace would be. */
 @Composable
-fun UsageBar(pct: Double, modifier: Modifier = Modifier, pace: Double? = null, old: Boolean = false) =
+fun UsageBar(pct: Double, modifier: Modifier = Modifier, pace: Double? = null, old: Boolean = false) {
+    val fill by rememberFill(pct)
     Canvas(modifier.fillMaxWidth().height(14.dp)) {
         val thick = 5.dp.toPx()
         val top = (size.height - thick) / 2
         val round = CornerRadius(thick / 2)
         drawRoundRect(Palette.raised, Offset(0f, top), Size(size.width, thick), round)
         // Never narrower than it is tall, so 1% still shows as a dot.
-        val filled = if (pct <= 0) 0f else (size.width * (pct / 100).coerceAtMost(1.0).toFloat()).coerceAtLeast(thick)
+        val filled = if (pct <= 0) 0f else (size.width * (fill / 100).coerceAtMost(1f)).coerceAtLeast(thick)
         drawRoundRect(if (old) Palette.faint else Palette.bar(level(pct)), Offset(0f, top), Size(filled, thick), round)
         if (pace != null) {
             val wide = 2.dp.toPx()
@@ -203,6 +216,7 @@ fun UsageBar(pct: Double, modifier: Modifier = Modifier, pace: Double? = null, o
             drawRoundRect(Palette.text, Offset(x, 0f), Size(wide, size.height), CornerRadius(wide / 2))
         }
     }
+}
 
 /** A width that grows with the phone's font size, for columns of numbers. */
 @Composable
@@ -222,17 +236,24 @@ fun IconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     iconModifier: Modifier = Modifier,
-) = Box(
-    modifier.size(48.dp).clip(CircleShape)
-        .clickable(enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = name },
-    Alignment.Center,
-) { Icon(icon, 20.dp, if (enabled) Palette.text else Palette.muted, iconModifier) }
+) {
+    val color by animateColorAsState(if (enabled) Palette.text else Palette.muted)
+    Box(
+        modifier.size(48.dp).clip(CircleShape)
+            .clickable(enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = name },
+        Alignment.Center,
+    ) { Icon(icon, 20.dp, color, iconModifier) }
+}
 
 /** Every button is a pill of the same height, so only the fill tells them apart. */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, icon: ImageVector? = null, enabled: Boolean = true) =
-    if (enabled) Pill(text, onClick, Palette.background, Palette.text, icon)
-    else Pill(text, onClick, Palette.muted, Palette.raised, icon, enabled = false)
+    Pill(
+        text, onClick,
+        animateColorAsState(if (enabled) Palette.background else Palette.muted).value,
+        animateColorAsState(if (enabled) Palette.text else Palette.raised).value,
+        icon, enabled,
+    )
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, color: Color = Palette.text) =

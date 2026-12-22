@@ -1,5 +1,8 @@
 package dev.owner.claudeusage.ui.usage
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +19,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,12 +60,13 @@ import dev.owner.claudeusage.ui.components.UsageBar
 import dev.owner.claudeusage.ui.components.Value
 import dev.owner.claudeusage.ui.longLabel
 import dev.owner.claudeusage.ui.theme.Label
+import dev.owner.claudeusage.ui.theme.Motion
 import dev.owner.claudeusage.ui.theme.Palette
 import dev.owner.claudeusage.ui.wording
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 /** Board 4: one account in full. [best] is the account to switch to when this one is running out. */
 @Composable
@@ -180,7 +187,10 @@ private fun History(burn: Burn, alias: String, now: Instant, zone: TimeZone) {
                 Box(
                     Modifier.selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { hourly = isHourly }
                         .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
-                ) { Label(label, 14.sp, weight = FontWeight.Medium, color = if (on) Palette.text else Palette.muted) }
+                ) {
+                    val color by animateColorAsState(if (on) Palette.text else Palette.muted)
+                    Label(label, 14.sp, weight = FontWeight.Medium, color = color)
+                }
             }
         }
     }
@@ -199,6 +209,9 @@ private fun History(burn: Burn, alias: String, now: Instant, zone: TimeZone) {
         }
         Detail("Share of the 7d limit used")
         val top = bars.maxOf { it.pct }
+        // The bars rise when the chart opens or changes its span.
+        val rise = remember(hourly) { Animatable(0f) }
+        LaunchedEffect(hourly) { rise.animateTo(1f, tween(450, 0, Motion.ease)) }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp).height(96.dp).selectableGroup()) {
             bars.forEachIndexed { i, bar ->
                 Box(
@@ -208,11 +221,16 @@ private fun History(burn: Burn, alias: String, now: Instant, zone: TimeZone) {
                     Alignment.BottomCenter,
                 ) {
                     val height = if (bar.pct <= 0) 2.dp else (96 * bar.pct / top).dp.coerceAtLeast(4.dp)
+                    val color by animateColorAsState(
+                        if (i == picked) Palette.text else if (bar.pct <= 0) Palette.raised else Palette.chart,
+                    )
                     Box(
-                        Modifier.padding(horizontal = 2.dp).widthIn(max = 24.dp).fillMaxWidth().height(height).background(
-                            if (i == picked) Palette.text else if (bar.pct <= 0) Palette.raised else Palette.chart,
-                            RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
-                        ),
+                        Modifier.padding(horizontal = 2.dp).widthIn(max = 24.dp).fillMaxWidth().height(height)
+                            .graphicsLayer {
+                                scaleY = if (bar.pct <= 0) 1f else rise.value
+                                transformOrigin = TransformOrigin(0.5f, 1f)
+                            }
+                            .background(color, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)),
                     )
                 }
             }

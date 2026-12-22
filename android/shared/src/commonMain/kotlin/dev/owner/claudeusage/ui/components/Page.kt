@@ -1,12 +1,15 @@
 package dev.owner.claudeusage.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -36,8 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,12 +63,17 @@ import dev.owner.claudeusage.ui.theme.Heading
 import dev.owner.claudeusage.ui.theme.Icon
 import dev.owner.claudeusage.ui.theme.Icons
 import dev.owner.claudeusage.ui.theme.Label
+import dev.owner.claudeusage.ui.theme.Motion
+import dev.owner.claudeusage.ui.theme.PageEdge
 import dev.owner.claudeusage.ui.theme.Palette
 
 /** The three tabs of the navigation bar. */
 enum class Tab(val label: String) { Usage("Usage"), Alerts("Alerts"), Settings("Settings") }
 
-/** The layout of every screen after setup: a large title, then cards. Without [onBack] it leaves room for the bar. */
+/**
+ * The layout of every screen after setup: a large title with [below] under it and [action] level with the middle of
+ * both, then cards. Without [onBack] it leaves room for the bar.
+ */
 @Composable
 fun Page(
     title: String,
@@ -75,7 +87,7 @@ fun Page(
         .verticalScroll(rememberScrollState())
         // Inside the scroll, so content runs on behind the phone's gesture bar instead of being cut above it.
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-        .padding(start = 20.dp, end = 20.dp, bottom = if (onBack == null) 120.dp else 32.dp),
+        .padding(start = PageEdge, end = PageEdge, bottom = if (onBack == null) 120.dp else 32.dp),
 ) {
     if (onBack == null) {
         Spacer(Modifier.height(36.dp))
@@ -84,10 +96,12 @@ fun Page(
         IconButton(Icons.chevronLeft, "Back", onBack, Modifier.padding(vertical = 6.dp).offset(x = (-21).dp))
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Heading(title, Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Heading(title)
+            below()
+        }
         action()
     }
-    below()
     content()
 }
 
@@ -99,17 +113,25 @@ fun NavBar(current: Tab, alert: Boolean, onTab: (Tab) -> Unit, modifier: Modifie
         .windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 28.dp, bottom = 16.dp),
     Alignment.Center,
 ) {
+    val at by animateFloatAsState(current.ordinal.toFloat(), Motion.glide())
+    val dot by animateFloatAsState(if (alert) 1f else 0f, Motion.glide())
     Row(
         Modifier.shadow(24.dp, CircleShape).clip(CircleShape).background(Palette.navBar).border(1.dp, Palette.navEdge, CircleShape)
-            .padding(5.dp).selectableGroup(),
+            .padding(5.dp).selectableGroup()
+            // Every tab is as wide as the widest, so the lit pill only has to slide.
+            .width(IntrinsicSize.Max)
+            .drawBehind {
+                val gap = 2.dp.toPx()
+                val wide = (size.width - gap * (Tab.entries.size - 1)) / Tab.entries.size
+                drawRoundRect(Palette.lit, Offset(at * (wide + gap), 0f), Size(wide, size.height), CornerRadius(size.height / 2))
+            },
         Arrangement.spacedBy(2.dp),
     ) {
         for (tab in Tab.entries) {
             val on = tab == current
-            val color = if (on) Palette.text else Palette.muted
+            val color by animateColorAsState(if (on) Palette.text else Palette.muted)
             Column(
-                Modifier.widthIn(min = 92.dp).heightIn(min = 52.dp).clip(CircleShape)
-                    .then(if (on) Modifier.background(Palette.lit) else Modifier)
+                Modifier.weight(1f).widthIn(min = 92.dp).heightIn(min = 52.dp).clip(CircleShape)
                     .selectable(on, role = Role.Tab, onClick = { onTab(tab) })
                     .then(if (tab == Tab.Alerts && alert) Modifier.semantics { contentDescription = "Something needs attention" } else Modifier)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -118,8 +140,11 @@ fun NavBar(current: Tab, alert: Boolean, onTab: (Tab) -> Unit, modifier: Modifie
             ) {
                 Box {
                     Icon(tab.icon, 20.dp, color)
-                    if (tab == Tab.Alerts && alert) {
-                        Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-1).dp).size(7.dp).background(Palette.amberText, CircleShape))
+                    if (tab == Tab.Alerts) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).offset(3.dp, (-1).dp).size(7.dp)
+                                .graphicsLayer { scaleX = dot; scaleY = dot }.background(Palette.amberText, CircleShape),
+                        )
                     }
                 }
                 Label(tab.label, 11.sp, weight = FontWeight.Medium, color = color, maxLines = 1)

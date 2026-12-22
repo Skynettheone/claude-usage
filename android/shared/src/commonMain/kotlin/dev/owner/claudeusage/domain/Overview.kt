@@ -15,12 +15,25 @@ private val SOON = 24.hours
 sealed interface Attention {
     val alias: String
 
-    data class LoginExpired(override val alias: String, val email: String?, val at: Instant) : Attention
+    /** Names this one occurrence, so one that was swiped away shows again the next time it happens. */
+    val id: String
+
+    data class LoginExpired(override val alias: String, val email: String?, val at: Instant) : Attention {
+        override val id get() = "expired $alias $at"
+    }
 
     /** [at] is null when the forecast has already passed. */
-    data class RunsOut(override val alias: String, val pct: Double, val at: Instant?, val resetsAt: Instant?) : Attention
-    data class LoginExpiring(override val alias: String, val email: String?, val at: Instant) : Attention
-    data class NeedsToken(override val alias: String) : Attention
+    data class RunsOut(override val alias: String, val pct: Double, val at: Instant?, val resetsAt: Instant?) : Attention {
+        override val id get() = "runs out $alias $resetsAt"
+    }
+
+    data class LoginExpiring(override val alias: String, val email: String?, val at: Instant) : Attention {
+        override val id get() = "expiring $alias $at"
+    }
+
+    data class NeedsToken(override val alias: String) : Attention {
+        override val id get() = "token $alias"
+    }
 }
 
 /** Worst first. */
@@ -69,6 +82,15 @@ fun upcoming(snapshot: UsageSnapshot, now: Instant): List<Upcoming> = snapshot.a
 fun laptopOffFor(snapshot: UsageSnapshot, now: Instant): Duration? {
     val seen = snapshot.laptopLastSeen ?: return null
     return if (snapshot.generatedAt - seen > LAPTOP_QUIET) now - seen else null
+}
+
+/** Names the time the laptop has been off for, like [Attention.id]. */
+fun laptopOffId(snapshot: UsageSnapshot) = "laptop ${snapshot.laptopLastSeen}"
+
+/** Everything that can be swiped away now. Anything else that was swiped away is over and can be forgotten. */
+fun alertIds(snapshot: UsageSnapshot, now: Instant): Set<String> = buildSet {
+    attention(snapshot, now).mapTo(this) { it.id }
+    if (laptopOffFor(snapshot, now) != null) add(laptopOffId(snapshot))
 }
 
 /** How many points further along than an even pace, when the limit won't last to its reset. */

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -31,17 +34,20 @@ import dev.owner.claudeusage.ui.Place
 import dev.owner.claudeusage.ui.components.Tab
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 private const val TWO = """{"schemaVersion":1,"generatedAt":"2026-12-21T09:59:00Z","laptopLastSeen":"2026-12-21T09:58:00Z","accounts":[
 {"alias":"alpha","email":"alpha@example.com","plan":"Team","source":"laptop","cloudBackup":"ready","limits":{"sevenDay":{"pct":12}}},
 {"alias":"bravo","source":"laptop","cloudBackup":"none","limits":{"sevenDay":{"pct":40}}}]}"""
+
+/** Both accounts need a new backup token. */
+private val REFUSED = TWO.replace("\"ready\"", "\"token invalid\"").replace("\"none\"", "\"token invalid\"")
 
 /** The whole app, driven by taps. */
 @OptIn(ExperimentalTestApi::class)
@@ -50,7 +56,8 @@ class AppTest {
     private val files = List(5) { MemoryStore() }
     private val settings = SettingsStore(files[0])
     private val recorder = Recorder(HistoryStore(files[1]), files[2], files[3], settings)
-    private val worker = MockEngine { respond(TWO) }
+    private var answer = TWO
+    private val worker = MockEngine { respond(answer) }
     private val repository = UsageRepository(
         UsageApi(worker), vault, files[4], isOnline = { true },
         onFresh = { prev, next, now -> recorder.record(prev, next, now) },
@@ -107,6 +114,73 @@ class AppTest {
     }
 
     @Test
+    fun `a page moves in over the old one, and tapping back halfway is safe`() = runComposeUiTest {
+        start()
+        mainClock.autoAdvance = false
+        onNodeWithText("40%").performScrollTo()
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("40%").performClick()
+        mainClock.advanceTimeBy(80)
+        // Both are on their way, one out and one in.
+        onNodeWithText("Claude usage").assertExists()
+        onNodeWithText("Limits").assertExists()
+        model.back()
+        mainClock.advanceTimeBy(2_000)
+        onNodeWithText("Claude usage").assertIsDisplayed()
+        onNodeWithText("Limits").assertDoesNotExist()
+        onNodeWithText("Settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun `refresh is level with the title and the line under it`() = runComposeUiTest {
+        start()
+        val title = onNodeWithText("Claude usage").getBoundsInRoot()
+        val age = onNodeWithText("From laptop", substring = true).getBoundsInRoot()
+        val refresh = onNodeWithContentDescription("Refresh").getBoundsInRoot()
+        assertEquals(((title.top + age.bottom) / 2).value, ((refresh.top + refresh.bottom) / 2).value, 1f)
+    }
+
+    @Test
+    fun `an alert swiped off Usage stays on Alerts and shows again the next time it happens`() = runComposeUiTest {
+        answer = REFUSED
+        start()
+        val alpha = "alpha needs a new backup token"
+        val bravo = "bravo needs a new backup token"
+        onNodeWithText("1 more in Alerts").assertIsDisplayed()
+        onNodeWithText(alpha).performTouchInput { swipeLeft() }
+        waitForIdle()
+        onNodeWithText(alpha).assertDoesNotExist()
+        // A small nudge isn't enough for the next one.
+        onNodeWithText(bravo).performTouchInput { swipeRight(startX = centerX, endX = centerX + 40.dp.toPx(), durationMillis = 600) }
+        waitForIdle()
+        onNodeWithText(bravo).assertIsDisplayed().performTouchInput { swipeRight() }
+        waitForIdle()
+        onNodeWithText(bravo).assertDoesNotExist()
+        assertEquals(setOf("token alpha", "token bravo"), settings.settings.value.dismissed)
+        assertTrue(files[0].text!!.contains("token alpha"))
+
+        model.openTab(Tab.Alerts)
+        waitForIdle()
+        onNodeWithText(alpha).assertExists()
+        onNodeWithText(bravo).assertExists()
+
+        model.openTab(Tab.Usage)
+        fun refreshed(body: String) {
+            val before = worker.requestHistory.size
+            answer = body
+            model.refresh()
+            waitUntil(timeoutMillis = 5_000) { worker.requestHistory.size == before + 1 && !model.refreshing.value }
+            waitForIdle()
+        }
+        refreshed(REFUSED)
+        onNodeWithText(alpha).assertDoesNotExist()
+        refreshed(TWO)
+        assertEquals(emptySet(), settings.settings.value.dismissed)
+        refreshed(REFUSED)
+        onNodeWithText(alpha).assertIsDisplayed()
+    }
+
+    @Test
     fun `pulling down far enough refreshes, a small pull does not`() = runComposeUiTest {
         start()
         val before = worker.requestHistory.size
@@ -150,6 +224,8 @@ class AppTest {
         }
         waitForIdle()
         assertEquals(listOf("bravo", "alpha"), settings.settings.value.widget.order)
+        // It stays where it was dropped once it has settled.
+        assertTrue(onNodeWithText("bravo").getBoundsInRoot().top < onNodeWithText("alpha").getBoundsInRoot().top)
         onNodeWithText("My order").performScrollTo().assertIsSelected()
         onNodeWithText("alpha").performScrollTo().assertIsOn().performClick().assertIsOff()
         assertEquals(setOf("alpha"), settings.settings.value.widget.hidden)
