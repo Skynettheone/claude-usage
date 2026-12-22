@@ -7,6 +7,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.owner.claudeusage.domain.CloudBackup
@@ -17,6 +25,7 @@ import dev.owner.claudeusage.ui.setup.ManualScreen
 import dev.owner.claudeusage.ui.theme.GaugeTheme
 import dev.owner.claudeusage.ui.theme.Palette
 import java.io.File
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
@@ -56,7 +65,27 @@ class ScreenshotTest {
     }
 
     @Test
-    fun manual() = shoot("manual") { ManualScreen("The address must start with https://.", { _, _ -> }, {}) }
+    fun manual() = shoot("manual") { ManualScreen(null, { _, _ -> }, {}) }
+
+    @Test
+    fun manualLargeText() = shoot("manual-large-text", 1150, 1.3f) {
+        ManualScreen("The address must start with https://.", { _, _ -> }, {})
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun manualFilled() = runSkikoComposeUiTest(Size(824f, 1830f), Density(2f)) {
+        setContent {
+            Box(Modifier.fillMaxSize().background(Palette.background).padding(top = 36.dp)) {
+                GaugeTheme { ManualScreen("Can't reach that address. Check it and try again.", { _, _ -> }, {}) }
+            }
+        }
+        onNodeWithContentDescription("Key").performTextInput("made-up-key-made-up-key")
+        onNodeWithContentDescription("Link").performTextInput("https://claude-gauge.a-long-account-name.workers.dev")
+        waitForIdle()
+        val file = File(System.getProperty("screens"), "manual-filled.png").apply { parentFile.mkdirs() }
+        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", file)
+    }
 
     @Test
     fun checking() = shoot("connect-checking") { ConnectScreen(null, checking = true, {}, {}) }

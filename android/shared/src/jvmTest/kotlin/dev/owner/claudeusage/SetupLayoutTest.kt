@@ -2,8 +2,13 @@ package dev.owner.claudeusage
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -62,11 +67,25 @@ class SetupLayoutTest {
         setContent { GaugeTheme { ManualScreen("No answer.", { _, _ -> }, {}) } }
         assertSameButtons("Connect", "Scan the code instead")
         assertCentred("No answer.", bounds("Connect"))
-        assertEquals(
-            bounds("Link").left,
-            onNodeWithText("https://…workers.dev", useUnmergedTree = true).getUnclippedBoundsInRoot().left,
-            "label lines up with its field",
-        )
+        listOf("Link" to "usage-widget status", "Key" to "usage-widget secret phone").forEach { (name, command) ->
+            val title = onNodeWithText(name).getUnclippedBoundsInRoot()
+            val box = onNodeWithContentDescription(name).getUnclippedBoundsInRoot()
+            assertEquals(title.left, box.left, "$name lines up with its box")
+            assertEquals(title.left, bounds(command).left, "the $name command lines up with its box")
+            assertEquals(48.dp, box.height, "$name box height")
+            assertEquals(10.dp, box.top - bounds(command).bottom, "gap above the $name box")
+        }
+    }
+
+    @Test
+    fun `pasting a link and key turns Connect on`() = runComposeUiTest {
+        var sent: Pair<String, String>? = null
+        setContent { GaugeTheme { ManualScreen(null, { link, key -> sent = link to key }, {}) } }
+        onNodeWithText("Connect").assertIsNotEnabled()
+        onNodeWithContentDescription("Link").performTextInput("https://gauge.example.workers.dev")
+        onNodeWithContentDescription("Key").performTextInput("made-up-key")
+        onNodeWithText("Connect").assertIsEnabled().performClick()
+        assertEquals("https://gauge.example.workers.dev" to "made-up-key", sent)
     }
 
     @Test

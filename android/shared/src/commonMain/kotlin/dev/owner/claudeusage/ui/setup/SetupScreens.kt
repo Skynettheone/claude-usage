@@ -2,6 +2,8 @@ package dev.owner.claudeusage.ui.setup
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -35,11 +38,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -111,16 +118,21 @@ fun ManualScreen(error: String?, onConnect: (link: String, key: String) -> Unit,
     SetupPage(
         Icons.spark, 38.dp, Palette.spark, Palette.card, Palette.border,
         title = "Enter link\nand key",
-        text = "On the laptop, usage-widget status shows the link, and usage-widget secret phone shows the key.",
+        text = "Both are on your laptop. Run each command there, then paste what it shows here.",
         status = { if (error != null) StatusLine(error, Palette.redText) },
         buttons = {
             PrimaryButton("Connect", { onConnect(link, key) }, enabled = link.isNotBlank() && key.isNotBlank())
             SecondaryButton("Scan the code instead", onBack)
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Field("Link", link, "https://…workers.dev", KeyboardType.Uri) { link = it }
-            Field("Key", key, "Paste the key", KeyboardType.Password, PasswordVisualTransformation()) { key = it }
+        Group {
+            FieldRow(true, "Link", "usage-widget status", link, "Paste the link", KeyboardType.Uri, ImeAction.Next) {
+                link = it
+            }
+            FieldRow(
+                false, "Key", "usage-widget secret phone", key, "Paste the key",
+                KeyboardType.Password, ImeAction.Done, PasswordVisualTransformation(),
+            ) { key = it }
         }
     }
 }
@@ -223,37 +235,55 @@ private fun Code(text: String, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().background(Palette.background, CircleShape).border(1.dp, Palette.border, CircleShape)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        androidx.compose.foundation.text.BasicText(text, style = textStyle(13.sp).copy(fontFamily = FontFamily.Monospace))
+        BasicText(text, style = textStyle(13.sp).copy(fontFamily = FontFamily.Monospace))
     }
 }
 
+/** A card row with the field's name, the laptop [command] that shows its value, and the box to paste it in. */
 @Composable
-private fun Field(
-    label: String,
+private fun FieldRow(
+    first: Boolean,
+    name: String,
+    command: String,
     value: String,
     hint: String,
     keyboard: KeyboardType,
+    action: ImeAction,
     transformation: VisualTransformation = VisualTransformation.None,
     onChange: (String) -> Unit,
-) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Label(label, 13.sp, Modifier.padding(horizontal = 20.dp), color = Palette.muted)
-    BasicTextField(
-        value, onChange,
-        Modifier.fillMaxWidth().semantics { contentDescription = label },
-        textStyle = textStyle(15.sp),
-        singleLine = true,
-        cursorBrush = SolidColor(Palette.text),
-        visualTransformation = transformation,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboard),
-        decorationBox = { field ->
-            Box(
-                Modifier.fillMaxWidth().heightIn(min = 54.dp).background(Palette.card, CircleShape)
-                    .border(1.dp, Palette.border, CircleShape).padding(horizontal = 20.dp),
-                Alignment.CenterStart,
-            ) {
-                if (value.isEmpty()) Label(hint, 15.sp, color = Palette.muted)
-                field()
-            }
-        },
-    )
+) = ListRow(first) {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    Column(Modifier.weight(1f)) {
+        Label(name, 15.sp, weight = FontWeight.SemiBold)
+        BasicText(
+            buildAnnotatedString {
+                append("Shown by ")
+                withStyle(SpanStyle(Palette.text, fontFamily = FontFamily.Monospace)) { append(command) }
+            },
+            Modifier.padding(top = 4.dp, bottom = 10.dp),
+            textStyle(12.sp, color = Palette.muted),
+        )
+        BasicTextField(
+            value, onChange,
+            Modifier.fillMaxWidth().semantics { contentDescription = name },
+            textStyle = textStyle(15.sp),
+            singleLine = true,
+            cursorBrush = SolidColor(Palette.text),
+            visualTransformation = transformation,
+            interactionSource = interactions,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboard, imeAction = action),
+            decorationBox = { field ->
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Palette.background, CircleShape)
+                        .border(1.dp, if (focused) Palette.soft else Palette.border, CircleShape)
+                        .padding(horizontal = 16.dp),
+                    Alignment.CenterStart,
+                ) {
+                    if (value.isEmpty()) Label(hint, 15.sp, color = Palette.muted, maxLines = 1)
+                    field()
+                }
+            },
+        )
+    }
 }
