@@ -10,7 +10,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 
 /** `GET /usage`, the only thing the phone ever asks the Worker. */
-class UsageApi(engine: HttpClientEngine, private val pairing: suspend () -> Pairing?) {
+class UsageApi(engine: HttpClientEngine) {
     private val client = HttpClient(engine) {
         expectSuccess = false
         // A redirect would carry the phone key to another address.
@@ -24,14 +24,12 @@ class UsageApi(engine: HttpClientEngine, private val pairing: suspend () -> Pair
     sealed interface Response {
         data class Body(val text: String) : Response
         data object Unauthorized : Response
-        data object NotPaired : Response
         data object Failed : Response
     }
 
     /** Throws when the Worker can't be reached. */
-    suspend fun usage(): Response {
-        val p = pairing() ?: return Response.NotPaired
-        val res = client.get("${p.url}/usage") { bearerAuth(p.phoneKey) }
+    suspend fun usage(pairing: Pairing): Response {
+        val res = client.get("${pairing.url}/usage") { bearerAuth(pairing.phoneKey) }
         return when (res.status) {
             HttpStatusCode.OK -> Response.Body(res.bodyAsText())
             HttpStatusCode.Unauthorized -> Response.Unauthorized

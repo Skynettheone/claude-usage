@@ -16,15 +16,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-private const val BODY = """{"schemaVersion":1,"generatedAt":"2026-12-21T09:59:00Z","accounts":[
-{"alias":"alpha","source":"laptop","cloudBackup":"none","limits":{"fiveHour":{"pct":12}}}]}"""
-
 class UsageRepositoryTest {
     private val pairing = Pairing("https://gauge.example.workers.dev", "made-up-key")
-    private val good = MockEngine { respond(BODY) }
+    private val good = MockEngine { respond(USAGE_BODY) }
 
     private fun repo(engine: MockEngine, store: TextStore = MemoryStore(), online: Boolean = true) =
-        UsageRepository(UsageApi(engine) { pairing }, store, isOnline = { online }, now = { NOW })
+        UsageRepository(UsageApi(engine), MemoryVault(pairing), store, isOnline = { online }, now = { NOW })
 
     private val UsageRepository.alias get() = cached.value?.snapshot?.accounts?.single()?.alias
 
@@ -89,7 +86,7 @@ class UsageRepositoryTest {
 
     @Test
     fun anUnpairedPhoneDoesNotCallOut() = runTest {
-        val r = UsageRepository(UsageApi(good) { null }, MemoryStore(), isOnline = { true }, now = { NOW })
+        val r = UsageRepository(UsageApi(good), MemoryVault(), MemoryStore(), isOnline = { true }, now = { NOW })
         assertEquals(RefreshResult.NotPaired, r.refresh())
         assertEquals(0, good.requestHistory.size)
     }

@@ -1,5 +1,6 @@
 package dev.owner.claudeusage.data
 
+import dev.owner.claudeusage.domain.Pairing
 import dev.owner.claudeusage.domain.UsageJson
 import dev.owner.claudeusage.domain.UsageSnapshot
 import dev.owner.claudeusage.domain.decodeSnapshot
@@ -19,6 +20,12 @@ interface TextStore {
     suspend fun write(text: String)
 }
 
+/** Where the pairing is kept. On Android the key is encrypted with the Keystore. */
+interface KeyVault {
+    suspend fun load(): Pairing?
+    suspend fun save(pairing: Pairing)
+}
+
 @Serializable
 data class CachedSnapshot(val snapshot: UsageSnapshot, val fetchedLocallyAt: Instant)
 
@@ -27,6 +34,7 @@ enum class RefreshResult { Ok, Offline, Unreachable, Unauthorized, NotPaired }
 /** The last good response. A failed refresh never replaces it. */
 class UsageRepository(
     private val api: UsageApi,
+    private val vault: KeyVault,
     private val store: TextStore,
     private val isOnline: () -> Boolean,
     private val now: () -> Instant = Clock.System::now,
@@ -51,22 +59,30 @@ class UsageRepository(
     }
 
     suspend fun refresh(): RefreshResult = lock.withLock {
+        fetch(vault.load() ?: return@withLock RefreshResult.NotPaired)
+    }
+
+    /** Pairs with a Worker, keeping the pairing only when it answers with usage. */
+    suspend fun connect(pairing: Pairing): RefreshResult = lock.withLock {
+        fetch(pairing).also { if (it == RefreshResult.Ok) vault.save(pairing) }
+    }
+
+    private suspend fun fetch(pairing: Pairing): RefreshResult {
         val response = try {
-            api.usage()
+            api.usage(pairing)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return@withLock if (isOnline()) RefreshResult.Unreachable else RefreshResult.Offline
+            return if (isOnline()) RefreshResult.Unreachable else RefreshResult.Offline
         }
-        when (response) {
-            UsageApi.Response.NotPaired -> RefreshResult.NotPaired
+        return when (response) {
             UsageApi.Response.Unauthorized -> RefreshResult.Unauthorized
             UsageApi.Response.Failed -> RefreshResult.Unreachable
             is UsageApi.Response.Body -> {
                 val snapshot = try {
                     decodeSnapshot(response.text)
                 } catch (_: IllegalArgumentException) {
-                    return@withLock RefreshResult.Unreachable // e.g. a Wi-Fi login page
+                    return RefreshResult.Unreachable // e.g. a Wi-Fi login page
                 }
                 val fresh = CachedSnapshot(snapshot, now())
                 store.write(UsageJson.encodeToString(fresh))

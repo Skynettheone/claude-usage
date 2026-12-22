@@ -12,9 +12,14 @@ private val HTTPS_URL = Regex("""https://[A-Za-z0-9.-]+(:\d+)?(/[^\s#?]*)?""")
 fun parsePairing(text: String): Result<Pairing> = runCatching {
     val code = text.trim()
     require(code.startsWith(PREFIX)) { "This isn't a Claude Gauge pairing code." }
-    val url = code.removePrefix(PREFIX).substringBefore('#')
-    val key = code.substringAfter('#', "")
+    pairingOf(code.removePrefix(PREFIX).substringBefore('#'), code.substringAfter('#', "")).getOrThrow()
+}
+
+/** The same checks for a link and key typed by hand. */
+fun pairingOf(link: String, key: String): Result<Pairing> = runCatching {
+    val url = link.trim()
+    val secret = key.trim()
     require(HTTPS_URL.matches(url)) { "The address must start with https://." }
-    require(key.isNotEmpty() && key.none(Char::isWhitespace)) { "The pairing code has no key." }
-    Pairing(url.trimEnd('/'), key)
+    require(secret.isNotEmpty() && secret.none(Char::isWhitespace)) { "The key is missing." }
+    Pairing(url.trimEnd('/'), secret)
 }
