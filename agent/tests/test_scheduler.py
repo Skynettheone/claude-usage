@@ -11,6 +11,11 @@ def parsed():
     return ET.fromstring(task_xml(CMD, user=r"LAPTOP\owner").split("?>", 1)[1])
 
 
+def test_runs_at_normal_priority():
+    # Windows' own default, 7, leaves a run starved on a busy laptop until its time limit stops it.
+    assert parsed().find("t:Settings/t:Priority", NS).text == "5"
+
+
 def test_triggers():
     root = parsed()
     rep = root.find("t:Triggers/t:TimeTrigger/t:Repetition/t:Interval", NS)
