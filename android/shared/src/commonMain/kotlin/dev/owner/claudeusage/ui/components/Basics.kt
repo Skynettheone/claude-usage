@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -209,24 +208,22 @@ fun UsageBar(pct: Double, modifier: Modifier = Modifier, pace: Double? = null, o
 @Composable
 fun TextUnit.wide(): Dp = with(LocalDensity.current) { this@wide.toDp() }
 
-/** A command to type on the laptop. */
+/** A command to type on the laptop. In the app's own font: phones with a custom font replace the monospace one with it. */
 @Composable
 fun Command(text: String, size: TextUnit = 13.sp, color: Color = Palette.text) =
-    BasicText(text, style = textStyle(size, color = color, letterSpacing = 0.sp).copy(fontFamily = FontFamily.Monospace))
+    BasicText(text, style = textStyle(size, FontWeight.Medium, color, letterSpacing = 0.sp))
 
-/** A round button that holds only an icon. [name] is read aloud. */
+/** A bare icon with a full-size touch area. [name] is read aloud. */
 @Composable
 fun IconButton(
     icon: ImageVector,
     name: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    filled: Boolean = true,
     enabled: Boolean = true,
     iconModifier: Modifier = Modifier,
 ) = Box(
     modifier.size(48.dp).clip(CircleShape)
-        .then(if (filled) Modifier.background(Palette.card).border(1.dp, Palette.border, CircleShape) else Modifier)
         .clickable(enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = name },
     Alignment.Center,
 ) { Icon(icon, 20.dp, if (enabled) Palette.text else Palette.muted, iconModifier) }

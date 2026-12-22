@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -96,7 +97,6 @@ fun UsageScreen(
 ) = PullToRefresh(actions.refresh) {
     Page(
         "Claude usage",
-        mark = { Icon(Icons.spark, 24.dp, Palette.spark) },
         action = { RefreshButton(refreshing, actions.refresh) },
         below = { if (cached != null) Age(cached, refreshing, now) },
     ) {
@@ -143,7 +143,8 @@ private fun RefreshButton(refreshing: Boolean, onRefresh: () -> Unit) {
     } else {
         Modifier
     }
-    IconButton(Icons.refresh, "Refresh", onRefresh, enabled = !refreshing, iconModifier = turn)
+    // The arrow itself ends on the page edge, above the cards' right side; its touch area reaches past it.
+    IconButton(Icons.refresh, "Refresh", onRefresh, Modifier.offset(x = 15.dp), enabled = !refreshing, iconModifier = turn)
 }
 
 /** Where the newest reading came from, and how old it is. */

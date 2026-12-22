@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -64,23 +66,24 @@ enum class Tab(val label: String) { Usage("Usage"), Alerts("Alerts"), Settings("
 fun Page(
     title: String,
     onBack: (() -> Unit)? = null,
-    mark: (@Composable () -> Unit)? = null,
     action: @Composable () -> Unit = {},
     below: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
-    Modifier.fillMaxSize().background(Palette.background).windowInsetsPadding(WindowInsets.safeDrawing)
+    Modifier.fillMaxSize().background(Palette.background)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
         .verticalScroll(rememberScrollState())
+        // Inside the scroll, so content runs on behind the phone's gesture bar instead of being cut above it.
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
         .padding(start = 20.dp, end = 20.dp, bottom = if (onBack == null) 120.dp else 32.dp),
 ) {
     if (onBack == null) {
         Spacer(Modifier.height(36.dp))
     } else {
         // The chevron itself sits on the page edge; its touch area reaches past it.
-        IconButton(Icons.chevronLeft, "Back", onBack, Modifier.padding(vertical = 6.dp).offset(x = (-21).dp), filled = false)
+        IconButton(Icons.chevronLeft, "Back", onBack, Modifier.padding(vertical = 6.dp).offset(x = (-21).dp))
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        mark?.invoke()
         Heading(title, Modifier.weight(1f))
         action()
     }
