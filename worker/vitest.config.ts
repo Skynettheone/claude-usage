@@ -1,7 +1,7 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-// Dummy secrets for tests only; the real ones are set by the owner with `wrangler secret put`.
+// Dummy secrets for tests only; the real ones are set with `wrangler secret put`.
 export default defineConfig({
   plugins: [
     cloudflareTest({

@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { timingSafeEqual } from "../src/auth";
 import { call, LAPTOP, PHONE } from "./helpers";
@@ -31,13 +32,17 @@ describe("auth and routing", () => {
     expect((await call("/usage", { key: PHONE })).status).toBe(200);
   });
 
-  it("rate-limits an IP after 10 failed attempts, even with the right key", async () => {
+  it("still accepts the right key after many wrong ones, and stores nothing about them", async () => {
     const ip = "198.51.100.9";
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       expect((await call("/usage", { key: "wrong", ip })).status).toBe(401);
     }
-    expect((await call("/usage", { key: PHONE, ip })).status).toBe(429);
-    expect((await call("/usage", { key: PHONE, ip: "198.51.100.10" })).status).toBe(200);
+    expect((await call("/usage", { key: PHONE, ip })).status).toBe(200);
+    expect((await env.USAGE.list()).keys).toEqual([]);
+  });
+
+  it("answers a malformed alias with 404", async () => {
+    expect((await call("/tokens/%", { method: "DELETE", key: LAPTOP })).status).toBe(404);
   });
 
   it("never echoes keys", async () => {

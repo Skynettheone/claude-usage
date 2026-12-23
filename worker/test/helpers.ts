@@ -16,7 +16,7 @@ export async function call(
     body = typeof init.body === "string" ? init.body : JSON.stringify(init.body);
     headers.set("content-type", "application/json");
   }
-  const req = new Request(`https://claude-gauge.example.workers.dev${path}`, {
+  const req = new Request(`https://claude-usage.example.workers.dev${path}`, {
     method: init.method ?? "GET",
     headers,
     body,

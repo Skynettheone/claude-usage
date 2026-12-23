@@ -85,5 +85,4 @@ export const KV = {
   laptop: "laptop",
   cloud: (alias: string) => `cloud:${alias}`,
   token: (alias: string) => `token:${alias}`,
-  fail: (ip: string) => `fail:${ip}`,
 } as const;

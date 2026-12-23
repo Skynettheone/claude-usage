@@ -17,7 +17,12 @@ interface Route {
 const exact = (p: string) => (path: string) => (path === p ? "" : null);
 const tokenPath = (path: string) => {
   const m = /^\/tokens\/([^/]+)$/.exec(path);
-  return m ? decodeURIComponent(m[1]!) : null;
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]!);
+  } catch {
+    return null; // e.g. /tokens/%
+  }
 };
 
 const routes: Route[] = [
@@ -34,7 +39,7 @@ export default {
       if (route.method !== req.method) continue;
       const alias = route.match(path);
       if (alias === null) continue;
-      const denied = await checkAuth(req, env, route.role);
+      const denied = checkAuth(req, env, route.role);
       if (denied) return denied;
       try {
         return await route.handle(req, env, Date.now(), alias);

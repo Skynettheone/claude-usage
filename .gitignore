@@ -2,8 +2,13 @@
 .env
 .env.*
 .dev.vars
+.dev.vars.*
+# your own Worker's name and storage id
+wrangler.local.jsonc
 *.keystore
 *.jks
+*.p12
+*.apk
 local.properties
 # node / worker
 node_modules/

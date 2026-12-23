@@ -13,7 +13,7 @@ function backup(state: CloudState | undefined): CloudBackup {
   return state.tokenStatus === "invalid" ? "token invalid" : "ready";
 }
 
-/** Picks exactly the §7 fields, so nothing else can leak to the phone. */
+/** Picks exactly the agreed fields, so nothing else can leak to the phone. */
 function shape(r: AccountRecord, source: UsageAccount["source"], cloudBackup: CloudBackup): UsageAccount {
   return {
     alias: r.alias,
@@ -44,7 +44,8 @@ export function mergeUsage(laptop: LaptopSnapshot | null, clouds: Record<string,
   return {
     schemaVersion: 1,
     generatedAt: new Date(now).toISOString(),
-    laptopLastSeen: laptop?.fetchedAt ?? null,
+    // By the Worker's clock, because the laptop's can be wrong.
+    laptopLastSeen: laptop?.receivedAt ?? null,
     accounts,
   };
 }

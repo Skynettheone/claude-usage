@@ -67,7 +67,7 @@ describe("mergeUsage", () => {
   });
 
   it("stamps generatedAt and laptopLastSeen", () => {
-    const out = mergeUsage(laptop(10, "a"), {}, NOW);
+    const out = mergeUsage({ ...laptop(10, "a"), fetchedAt: ago(40) }, {}, NOW);
     expect(out.schemaVersion).toBe(1);
     expect(out.generatedAt).toBe(new Date(NOW).toISOString());
     expect(out.laptopLastSeen).toBe(ago(10));

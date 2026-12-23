@@ -1,11 +1,12 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "claude-gauge",
+  "name": "claude-usage",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-21",
   "workers_dev": true,
   "kv_namespaces": [
-    { "binding": "USAGE", "id": "REPLACE_WITH_KV_NAMESPACE_ID" }
+    // `wrangler deploy` creates this and adds its id here the first time.
+    { "binding": "USAGE" }
   ],
   "vars": {
     // Check both against cswap's oauth.py (USAGE_PROBE_MODEL, USAGE_PROBE_SCOPED_MODELS) when cswap updates.
