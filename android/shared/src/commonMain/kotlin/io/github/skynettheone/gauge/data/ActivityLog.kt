@@ -92,6 +92,7 @@ fun changes(old: AppSettings, new: AppSettings): List<String> = buildList {
         val on = kind in new.notify.enabled
         if (on != kind in old.notify.enabled) add("${kind.label} notifications ${onOff(on)}")
     }
+    if (old.checkUpdates != new.checkUpdates) add("Daily update check ${onOff(new.checkUpdates)}")
     if (old.notify.quiet != new.notify.quiet) add("Quiet hours ${onOff(new.notify.quiet != null)}")
     val (was, now) = old.widget to new.widget
     if (was.mode != now.mode) add(if (now.ownOrder) "Accounts in my order" else "Accounts by most usable")

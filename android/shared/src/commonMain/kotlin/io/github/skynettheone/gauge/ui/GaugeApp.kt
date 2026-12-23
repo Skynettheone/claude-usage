@@ -154,6 +154,7 @@ private fun Screen(place: Place, model: GaugeModel, phone: Phone, now: Instant) 
             }
             Tab.Settings -> {
                 val log by model.log.collectAsState()
+                val updates by model.updates.collectAsState()
                 val actions = remember(model, phone) {
                     SettingsActions(
                         openCloud, { model.open(Place.Widgets) }, { model.open(Place.Order) }, model::pairAgain, { model.open(Place.Disconnect) },
@@ -161,7 +162,7 @@ private fun Screen(place: Place, model: GaugeModel, phone: Phone, now: Instant) 
                         { model.open(Place.Help) }, { model.open(Place.Privacy) }, { model.open(Place.About) },
                     )
                 }
-                SettingsScreen(snapshot, settings, model::change, actions, now, phone.state(), log.count { it.kind == LogKind.Failure }, phone.version)
+                SettingsScreen(snapshot, settings, model::change, actions, now, phone.state(), log.count { it.kind == LogKind.Failure }, phone.version, updates.available)
             }
         }
         is Place.Account -> {
@@ -183,7 +184,13 @@ private fun Screen(place: Place, model: GaugeModel, phone: Phone, now: Instant) 
             LogScreen(log, now)
         }
         Place.Disconnect -> DisconnectScreen()
-        Place.About -> AboutScreen(phone.version, { model.open(Place.Licences) }, phone.browse)
+        Place.About -> {
+            val updates by model.updates.collectAsState()
+            AboutScreen(
+                phone.version, { model.open(Place.Licences) }, phone.browse, updates, settings.checkUpdates,
+                model::checkForUpdate, { on -> model.change { it.copy(checkUpdates = on) } }, now,
+            )
+        }
         Place.Help -> HelpScreen(phone.browse)
         Place.Privacy -> PrivacyScreen(phone.browse)
         Place.Licences -> LicencesScreen { model.open(Place.LicenceText(it)) }

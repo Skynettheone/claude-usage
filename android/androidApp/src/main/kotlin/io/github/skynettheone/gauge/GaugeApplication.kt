@@ -10,6 +10,7 @@ import io.github.skynettheone.gauge.data.HistoryStore
 import io.github.skynettheone.gauge.data.KeystoreVault
 import io.github.skynettheone.gauge.data.Recorder
 import io.github.skynettheone.gauge.data.SettingsStore
+import io.github.skynettheone.gauge.data.Updates
 import io.github.skynettheone.gauge.data.UsageApi
 import io.github.skynettheone.gauge.data.UsageRepository
 import io.github.skynettheone.gauge.notify.Notifier
@@ -47,6 +48,10 @@ class GaugeApplication : Application() {
 
     val notifier by lazy { Notifier(this, log) }
 
+    val version: String by lazy { packageManager.getPackageInfo(packageName, 0).versionName.orEmpty() }
+
+    val updates by lazy { Updates(OkHttp.create(), DataStoreText(this, "updates"), version) }
+
     private val recorder by lazy {
         Recorder(HistoryStore(DataStoreText(this, "history")), DataStoreText(this, "burn"), DataStoreText(this, "sent"), settings)
     }
@@ -71,7 +76,7 @@ class GaugeApplication : Application() {
 
     val model by lazy {
         GaugeModel(
-            repository, recorder, settings, log, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            repository, recorder, settings, log, updates, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
             onPaired = { RefreshWorker.schedule(this) },
             onRefreshed = { RefreshWorker.restart(this) },
             onDisconnected = { RefreshWorker.cancel(this) },

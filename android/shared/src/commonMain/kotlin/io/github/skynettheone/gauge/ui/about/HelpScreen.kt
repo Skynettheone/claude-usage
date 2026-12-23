@@ -22,6 +22,10 @@ private val TOPICS = listOf(
         "The key was refused" to "The key was replaced on the laptop. Run this, then choose Pair again in Settings:\n`usage-widget pair`",
         "The icon doesn't match my theme" to "Icon packs made in Theme Park only cover the apps you had then. Apply your pack again to add this one.",
     ),
+    "Updating" to listOf(
+        "A new version of the app" to "Open About this app and tap Update. When the download is done, open it and choose Update. You stay paired. On Samsung phones, turn Auto Blocker off while you install.",
+        "The laptop and your Worker" to "What's new says when they need updating too. The set-up guide has the commands.",
+    ),
     "Staying safe" to listOf(
         "I lost my phone" to "In the Worker's folder on the laptop, run this and then the command it prints. The old phone works until you run both:\n`usage-widget pair --rotate`",
     ),

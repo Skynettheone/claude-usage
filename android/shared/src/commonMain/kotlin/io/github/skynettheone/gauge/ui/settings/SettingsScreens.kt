@@ -68,7 +68,7 @@ class SettingsActions(
     val about: () -> Unit = {},
 )
 
-/** [problems] is how many failures the activity log holds. */
+/** [problems] is how many failures the activity log holds, and [update] a newer version of the app. */
 @Composable
 fun SettingsScreen(
     snapshot: UsageSnapshot?,
@@ -79,6 +79,7 @@ fun SettingsScreen(
     phone: PhoneState = PhoneState(),
     problems: Int = 0,
     version: String = "",
+    update: String? = null,
 ) = Page("Settings") {
     val accounts = snapshot?.accounts.orEmpty()
     SectionTitle("Data")
@@ -170,7 +171,9 @@ fun SettingsScreen(
     Group {
         ListRow("Help", { Icon(Icons.info, 20.dp, Palette.muted) }, onClick = actions.help, trailing = { Value("", chevron = true) })
         ListRow("Privacy", { Icon(Icons.shield, 20.dp, Palette.muted) }, onClick = actions.privacy, trailing = { Value("", chevron = true) })
-        ListRow("About this app", { Icon(Icons.gauge, 20.dp, Palette.muted) }, onClick = actions.about, trailing = { Value(version, chevron = true) })
+        ListRow("About this app", { Icon(Icons.gauge, 20.dp, Palette.muted) }, onClick = actions.about, trailing = {
+            if (update != null) Value("$update available", Palette.greenText, true) else Value(version, chevron = true)
+        })
     }
 }
 

@@ -30,6 +30,7 @@ import io.github.skynettheone.gauge.data.HistoryEntry
 import io.github.skynettheone.gauge.data.LogEntry
 import io.github.skynettheone.gauge.data.LogKind
 import io.github.skynettheone.gauge.data.RefreshResult
+import io.github.skynettheone.gauge.data.UpdateState
 import io.github.skynettheone.gauge.data.WidgetPrefs
 import io.github.skynettheone.gauge.domain.Burn
 import io.github.skynettheone.gauge.domain.CloudBackup
@@ -289,7 +290,12 @@ class ScreenshotTest {
     fun cloud() = shoot("cloud", 1300) { Inner(refresh) { CloudScreen(busy.accounts, soon) } }
 
     @Test
-    fun about() = shoot("about") { Tabbed(Tab.Settings) { AboutScreen("1.0.0", {}, {}) } }
+    fun about() = shoot("about", 1000) { Tabbed(Tab.Settings) { AboutScreen("1.0.0", {}, {}, UpdateState(checkedAt = soon), now = soon) } }
+
+    @Test
+    fun aboutUpdate() = shoot("about-update", 1080) {
+        Tabbed(Tab.Settings) { AboutScreen("1.0.0", {}, {}, UpdateState("1.1.0", soon), now = soon) }
+    }
 
     @Test
     fun help() = shoot("help", 1700) { Tabbed(Tab.Settings) { HelpScreen {} } }

@@ -21,12 +21,13 @@ private val POLICY = listOf(
         "Cloud backup tokens" to "Only if you add them. Stored encrypted, and never sent to the phone.",
     ),
     "Who the app talks to" to listOf(
-        "Your Worker, and nobody else" to "Links to GitHub open in your browser, and only when you tap them.",
+        "Your Worker" to "To get your usage. Nothing about you or your accounts goes anywhere else.",
+        "GitHub" to "Once a day, and when you tap Check for updates, to ask which version of this app is the newest. Like any website, it sees this phone's internet address. You can turn the daily check off in About.",
         "Anthropic" to "Never from this app. With cloud backup on, your Worker asks Anthropic for the limits of the accounts you gave it a token for.",
     ),
     "Permissions" to listOf(
         "Camera" to "Only to scan the pairing code. No picture is saved or sent.",
-        "Notifications and background use" to "To tell you about your limits and keep the widget current.",
+        "Notifications and background use" to "To tell you about your limits and new versions, and to keep the widget current.",
     ),
 )
 

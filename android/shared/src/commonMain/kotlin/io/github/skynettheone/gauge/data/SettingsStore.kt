@@ -10,12 +10,16 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 
-/** [dismissed] holds the ids of the alerts that were swiped off the Usage screen and are still going on. */
+/**
+ * [dismissed] holds the ids of the alerts that were swiped off the Usage screen and are still going on.
+ * [checkUpdates] lets the app ask GitHub for a newer version once a day.
+ */
 @Serializable
 data class AppSettings(
     val notify: NotifyPrefs = NotifyPrefs(),
     val widget: WidgetPrefs = WidgetPrefs(),
     val dismissed: Set<String> = emptySet(),
+    val checkUpdates: Boolean = true,
 )
 
 /** What a widget draws: whatever suits its size, or always the same. */

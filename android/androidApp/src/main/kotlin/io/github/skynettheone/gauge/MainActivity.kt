@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         look()
         if (savedInstanceState == null) openAsked(intent)
         val phone = Phone(
-            version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
+            version = (application as GaugeApplication).version,
             state = { state },
             scan = { if (checkSelfPermission(CAMERA) == PERMISSION_GRANTED) model.pairing.scan() else askForCamera.launch(CAMERA) },
             viewfinder = { torch, onCode -> Viewfinder(torch, onCode, model.pairing::cameraFailed) },
@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
         val alias = intent.getStringExtra(Notifier.ALIAS)
         when {
             intent.action == AppWidgetManager.ACTION_APPWIDGET_CONFIGURE || intent.getBooleanExtra(WIDGET_SETTINGS, false) -> model.show(Place.Widgets)
+            intent.getBooleanExtra(Notifier.UPDATE, false) -> model.show(Place.About)
             !alias.isNullOrEmpty() -> model.show(Place.Account(alias))
         }
     }

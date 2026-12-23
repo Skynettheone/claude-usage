@@ -29,7 +29,8 @@ class Notifier(private val context: Context, private val log: ActivityLog) {
 
     init {
         manager.createNotificationChannels(
-            NotifyKind.entries.map { NotificationChannel(it.name, it.label, NotificationManager.IMPORTANCE_DEFAULT) },
+            NotifyKind.entries.map { NotificationChannel(it.name, it.label, NotificationManager.IMPORTANCE_DEFAULT) } +
+                NotificationChannel(UPDATE, "New versions of this app", NotificationManager.IMPORTANCE_LOW),
         )
     }
 
@@ -39,7 +40,7 @@ class Notifier(private val context: Context, private val log: ActivityLog) {
         val alias = snapshot?.let { bestAccount(it.accounts, now) }?.alias ?: "personal"
         val event = Event.UsableAgain(alias, LimitKind.FiveHour, null)
         val words = event.notification(snapshot ?: UsageSnapshot(schemaVersion = 1, generatedAt = now, accounts = emptyList()), now, TimeZone.currentSystemDefault()) ?: return
-        manager.notify(0, card(NotifyKind.UsableAgain, alias, "Test: ${words.title}", words.text, 0))
+        manager.notify(0, card(NotifyKind.UsableAgain.name, about(alias), "Test: ${words.title}", words.text, 0))
     }
 
     suspend fun post(events: List<LoggedEvent>, snapshot: UsageSnapshot, now: Instant) {
@@ -54,15 +55,27 @@ class Notifier(private val context: Context, private val log: ActivityLog) {
             val alias = event.alias.orEmpty()
             // One per account and kind: a newer one replaces it.
             val id = "$kind/$alias".hashCode()
-            manager.notify(id, card(kind, alias, words.title, words.text, id))
+            manager.notify(id, card(kind.name, about(alias), words.title, words.text, id))
             log.add(LogKind.Notification, words.title)
         }
     }
 
-    private fun card(kind: NotifyKind, alias: String, title: String, text: String, id: Int): Notification {
-        val open = Intent(context, MainActivity::class.java).putExtra(ALIAS, alias)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        return Notification.Builder(context, kind.name)
+    /** Says that [version] is out. False while Android blocks notifications, so it can be said later. */
+    suspend fun update(version: String): Boolean {
+        if (!manager.areNotificationsEnabled()) return false
+        val title = "Claude Usage $version is out"
+        val open = Intent(context, MainActivity::class.java).putExtra(UPDATE, true)
+        val id = UPDATE.hashCode()
+        manager.notify(id, card(UPDATE, open, title, "Tap to see what's new and update.", id))
+        log.add(LogKind.Notification, title)
+        return true
+    }
+
+    private fun about(alias: String) = Intent(context, MainActivity::class.java).putExtra(ALIAS, alias)
+
+    private fun card(channel: String, open: Intent, title: String, text: String, id: Int): Notification {
+        open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(context.getColor(R.color.spark))
             .setContentTitle(title)
@@ -75,5 +88,6 @@ class Notifier(private val context: Context, private val log: ActivityLog) {
 
     companion object {
         const val ALIAS = "alias"
+        const val UPDATE = "update"
     }
 }

@@ -22,6 +22,7 @@ every 10 min                                                       notifications
 |---|---|
 | The laptop pushes | Every 10 minutes, at logon and when it wakes |
 | The phone refreshes | Every 15 minutes, when you open the app, and when you tap refresh |
+| The app looks for a new version | Once a day, and when you tap **Check for updates** |
 | Cloud backup checks an account | Every 30 minutes, once the laptop has been quiet for 25, and only for accounts with a token |
 
 Refreshing by hand gets the numbers at once, and the next 15 minutes count from there. The phone shows

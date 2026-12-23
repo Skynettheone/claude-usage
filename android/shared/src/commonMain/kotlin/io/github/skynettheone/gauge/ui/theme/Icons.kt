@@ -173,6 +173,7 @@ object Icons {
     val phone by icon(
         "phone", 1.75f, "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z", "M12 18h.01",
     )
+    val download by icon("download", 1.75f, "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", "M12 15V3")
     val plus by icon("plus", 1.75f, "M5 12h14", "M12 5v14")
     val order by icon("order", 1.75f, "M21 16 17 20 13 16", "M17 20V4", "M3 8 7 4 11 8", "M7 4v16")
     val grip by icon(

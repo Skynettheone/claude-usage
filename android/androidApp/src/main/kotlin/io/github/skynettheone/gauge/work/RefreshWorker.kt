@@ -16,6 +16,9 @@ import io.github.skynettheone.gauge.GaugeApplication
 import io.github.skynettheone.gauge.data.RefreshReason
 import io.github.skynettheone.gauge.data.RefreshResult
 import java.util.concurrent.TimeUnit
+import kotlin.time.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 /** Fetches usage every 15 minutes, the shortest gap Android allows, and at once after a tap on a widget. */
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -33,6 +36,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val reason = if (tapped) RefreshReason.Widget else RefreshReason.Background
         app.log.refreshed(reason, result, app.repository.cached.value?.snapshot)
         app.redrawWidgets()
+        // Even when the refresh failed, because a newer version may be what fixes it.
+        if (!tapped) app.updates.inBackground(app.settings.load(), Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).time, app.notifier::update)
         return Result.success()
     }
 

@@ -7,6 +7,7 @@ import io.github.skynettheone.gauge.data.Recorder
 import io.github.skynettheone.gauge.data.RefreshReason
 import io.github.skynettheone.gauge.data.RefreshResult
 import io.github.skynettheone.gauge.data.SettingsStore
+import io.github.skynettheone.gauge.data.Updates
 import io.github.skynettheone.gauge.data.UsageRepository
 import io.github.skynettheone.gauge.data.changes
 import io.github.skynettheone.gauge.data.problem
@@ -52,6 +53,7 @@ class GaugeModel(
     private val recorder: Recorder,
     private val settingsStore: SettingsStore,
     private val activity: ActivityLog,
+    private val newVersions: Updates,
     private val scope: CoroutineScope,
     private val onPaired: () -> Unit,
     private val onRefreshed: () -> Unit,
@@ -62,6 +64,7 @@ class GaugeModel(
     val records = recorder.records
     val settings = settingsStore.settings
     val log = activity.entries
+    val updates = newVersions.state
 
     // The open screens, the one on top last. Never empty.
     private val stack = MutableStateFlow<List<Place>>(listOf(Place.Loading))
@@ -87,12 +90,14 @@ class GaugeModel(
                 settingsStore.load()
                 recorder.load()
                 activity.load()
+                newVersions.load()
                 stack.value = listOf(if (repository.isPaired()) Place.Main(Tab.Usage) else Place.Setup)
                 asked?.let(::show)
             }
             if (stack.value.first() is Place.Main) {
                 onPaired()
                 refresh(RefreshReason.Opened)
+                if (settings.value.checkUpdates) newVersions.checkDaily()
             }
         }
     }
@@ -122,6 +127,11 @@ class GaugeModel(
                 busy.value = false
             }
         }
+    }
+
+    fun checkForUpdate() {
+        if (updates.value.checking) return
+        scope.launch { newVersions.check() }
     }
 
     /** Takes an alert off the Usage screen. It stays on Alerts while it lasts. */

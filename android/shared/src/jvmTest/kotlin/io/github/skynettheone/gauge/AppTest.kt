@@ -26,6 +26,7 @@ import io.github.skynettheone.gauge.data.ActivityLog
 import io.github.skynettheone.gauge.data.HistoryStore
 import io.github.skynettheone.gauge.data.Recorder
 import io.github.skynettheone.gauge.data.SettingsStore
+import io.github.skynettheone.gauge.data.Updates
 import io.github.skynettheone.gauge.data.UsageApi
 import io.github.skynettheone.gauge.data.UsageRepository
 import io.github.skynettheone.gauge.data.WidgetPrefs
@@ -59,7 +60,7 @@ private val REFUSED = TWO.replace("\"ready\"", "\"token invalid\"").replace("\"n
 @OptIn(ExperimentalTestApi::class)
 class AppTest {
     private val vault = MemoryVault(Pairing("https://gauge.example.workers.dev", "made-up-key"))
-    private val files = List(6) { MemoryStore() }
+    private val files = List(7) { MemoryStore() }
     private val settings = SettingsStore(files[0])
     private val recorder = Recorder(HistoryStore(files[1]), files[2], files[3], settings)
     private val log = ActivityLog(files[5])
@@ -69,10 +70,12 @@ class AppTest {
         UsageApi(worker), vault, files[4], isOnline = { true },
         onFresh = { prev, next, now -> recorder.record(prev, next, now) },
     )
+    private var newest = "1.2.3"
+    private val github = MockEngine { respond(release(newest)) }
     private var scheduled = false
     private var restarts = 0
     private val model = GaugeModel(
-        repository, recorder, settings, log, CoroutineScope(Dispatchers.Unconfined),
+        repository, recorder, settings, log, Updates(github, files[6], "1.2.3"), CoroutineScope(Dispatchers.Unconfined),
         onPaired = { scheduled = true }, onRefreshed = { restarts++ }, onDisconnected = { scheduled = false },
     )
 
@@ -154,6 +157,29 @@ class AppTest {
         waitForIdle()
         onNodeWithText(Licence.App.title).performClick()
         assertEquals(Place.LicenceText(Licence.App), top)
+    }
+
+    @Test
+    fun `a new version shows in settings and downloads from about`() = runComposeUiTest {
+        var link = ""
+        newest = "1.3.0"
+        setContent { GaugeApp(model, Phone(version = "1.2.3", browse = { link = it })) }
+        model.opened()
+        waitUntil(timeoutMillis = 5_000) { model.updates.value.available != null }
+        model.openTab(Tab.Settings)
+        waitForIdle()
+        scrollToEnd()
+        onNodeWithText("1.3.0 available").performClick()
+        waitForIdle()
+        onNodeWithText("Update to 1.3.0").performScrollTo().performClick()
+        assertEquals(Links.SOURCE + "/releases/download/v1.3.0/claude-usage-1.3.0.apk", link)
+        assertEquals(1, github.requestHistory.size)
+        scrollToEnd()
+        onNodeWithText("Check for updates").performClick()
+        waitUntil(timeoutMillis = 5_000) { github.requestHistory.size == 2 && !model.updates.value.checking }
+        onNodeWithText("Check every day").performClick()
+        waitForIdle()
+        assertFalse(settings.settings.value.checkUpdates)
     }
 
     @Test

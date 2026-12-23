@@ -35,6 +35,8 @@ the phone reads them from there. Nothing passes through anyone else's server.
   ahead of it.
 - **Follows cswap.** Accounts you add to or remove from cswap appear on or leave the phone on
   their own.
+- **Tells you about updates.** The app checks GitHub once a day and downloads the new version when you
+  tap **Update**.
 - **Optional cloud backup.** Your Worker can check accounts while the laptop is off. It's off by
   default, and [comes with a risk](#cloud-backup).
 
@@ -137,8 +139,11 @@ Then long-press the home screen and add the **Claude Usage** widget.
 
 ### Update
 
-Install the new APK over the old one; it stays paired. For the laptop and the Worker, run these in
-the `claude-usage` folder, one at a time, and stop if one fails:
+**The app** tells you when there's a new version. In **Settings**, open **About this app**, tap
+**Update** and open the downloaded file. It stays paired.
+
+**The laptop and the Worker** need updating when the release notes say so. Run these in the
+`claude-usage` folder, one at a time, and stop if one fails:
 
 ```powershell
 git pull --autostash
@@ -232,7 +237,8 @@ every 10 min                                                       notifications
 
 ## Privacy and safety
 
-- **No server of ours.** No ads, analytics or tracking. The app talks only to your Worker.
+- **No server of ours.** No ads, analytics or tracking. The app gets your usage from your own Worker,
+  and asks GitHub once a day for a new version, which you can turn off.
 - **Your Claude logins never leave the laptop.** The phone gets usage numbers, account names, emails
   and plans, and never a token or a file path.
 - **Keys stay put.** The laptop keeps them in Windows Credential Manager, and the phone encrypts its

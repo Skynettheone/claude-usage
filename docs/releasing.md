@@ -6,7 +6,8 @@ reaches `main`.
 ## Make a release
 
 Every change people would notice goes under `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md), in the
-same commit as the change. When it's time to release, run this in the repo's folder with the new number:
+same commit as the change. End them with a line that says whether the laptop helper or the Worker needs
+updating too, because the app sends people there. When it's time to release, run this in the repo's folder with the new number:
 
 ```powershell
 python scripts/release.py 1.1.0
@@ -17,6 +18,9 @@ app and the laptop helper. Look at the result, commit it as `chore(release): 1.1
 
 GitHub then runs every test. If they pass and that version has no release yet, it builds the app, signs
 it, checks the signature and publishes `v1.1.0` with the APK and its part of the changelog.
+
+Phones with the app learn about it within a day. They download `claude-usage-<version>.apk` from the
+release, so the file has to keep that name.
 
 **Which number?** Fixes only: `1.0.1`. Something new: `1.1.0`. People have to set something up again:
 `2.0.0`.
