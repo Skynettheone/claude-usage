@@ -1,6 +1,6 @@
 # Third-party notices
 
-Claude Gauge ports parts of **cswap** ([realiti4/claude-swap](https://github.com/realiti4/claude-swap)) to TypeScript and Kotlin: the 1-token header probe and its header parsing (`oauth.py`), and the weekly pace maths (`pace.py`). cswap is used under the MIT License below.
+Claude Usage ports parts of **cswap** ([realiti4/claude-swap](https://github.com/realiti4/claude-swap)) to TypeScript and Kotlin: the 1-token header probe and its header parsing (`oauth.py`), and the weekly pace maths (`pace.py`). cswap is used under the MIT License below.
 
 ```
 MIT License
@@ -26,6 +26,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-The app bundles two typefaces under the [SIL Open Font License 1.1](https://openfontlicense.org): **Inter** ([rsms/inter](https://github.com/rsms/inter)) and a subset of **JetBrains Mono** ([JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono), Copyright 2020 The JetBrains Mono Project Authors).
+The app bundles two typefaces under the [SIL Open Font License 1.1](https://openfontlicense.org): **Inter** ([rsms/inter](https://github.com/rsms/inter), Copyright 2020 The Inter Project Authors) and a subset of **JetBrains Mono** ([JetBrains/JetBrainsMono](https://github.com/JetBrains/JetBrainsMono), Copyright 2020 The JetBrains Mono Project Authors).
 
-The Claude name and the Claude mark belong to Anthropic. This project is not made or endorsed by Anthropic.
+Its icons come from [Lucide](https://lucide.dev) (ISC License, Copyright (c) 2026 Lucide Icons and Contributors), some of them from [Feather](https://feathericons.com) (MIT License, Copyright (c) 2013-present Cole Bemis).
+
+It is built with Kotlin, Compose Multiplatform, AndroidX, Guava, Ktor, OkHttp, Okio and ZXing (Apache License 2.0), Protocol Buffers (BSD 3-Clause) and SLF4J (MIT). Every licence is in the app, under Settings, About this app, Open-source licences, and in [`android/shared/src/commonMain/composeResources/files/licences`](android/shared/src/commonMain/composeResources/files/licences).
+
+The Claude name and the Claude mark, which the widget shows, belong to Anthropic. This project is not made or endorsed by Anthropic.
