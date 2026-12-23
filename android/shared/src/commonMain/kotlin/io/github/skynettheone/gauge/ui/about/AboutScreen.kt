@@ -40,7 +40,7 @@ fun AboutScreen(version: String, onLicences: () -> Unit, open: (String) -> Unit)
         LinkRow("cswap", Icons.people, "By Onur Cetinkol. The source of the numbers") { open(Links.CSWAP) }
         LinkRow("Open-source licences", Icons.log, "The libraries and fonts inside this app", onLicences)
     }
-    Footnote("An independent project, not made or endorsed by Anthropic.\nClaude is a trademark of Anthropic.")
+    Footnote("An independent project, not made or endorsed by Anthropic. Claude is a trademark of Anthropic.")
 }
 
 /** A page's opening words, under its title. */
@@ -49,7 +49,8 @@ internal fun Intro(text: String) = Label(text, 15.sp, Modifier.padding(top = 4.d
 
 @Composable
 private fun Footnote(text: String) =
-    Label(text, 13.sp, Modifier.fillMaxWidth().padding(top = 24.dp), color = Palette.muted, lineHeight = 1.5.em, align = TextAlign.Center)
+    // Narrower than the cards, so its sentences run on instead of each filling a line.
+    Label(text, 13.sp, Modifier.fillMaxWidth().padding(start = 24.dp, top = 24.dp, end = 24.dp), color = Palette.muted, lineHeight = 1.5.em, align = TextAlign.Center)
 
 @Composable
 private fun Mark(icon: ImageVector) = Icon(icon, 20.dp, Palette.muted)
