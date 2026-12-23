@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The owner's signing key. Both lines live in ~/.gradle/gradle.properties, outside the repo, so they can't be committed.
+val keyFile = providers.gradleProperty("claudeUsageKeyFile").orNull
+val keyPass = providers.gradleProperty("claudeUsageKeyPassword").orNull
+
 android {
     namespace = "dev.owner.claudeusage"
     compileSdk { version = release(libs.versions.target.sdk.get().toInt()) { minorApiLevel = 2 } }
@@ -14,13 +18,23 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+    signingConfigs {
+        if (keyFile != null && keyPass != null) {
+            create("owner") {
+                storeFile = file(keyFile)
+                storePassword = keyPass
+                keyAlias = "claude-usage"
+                keyPassword = keyPass
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Until the owner's own key exists, so this build can replace the debug one on the phone and keep its pairing.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the owner's key, the debug key still gives an app that installs.
+            signingConfig = signingConfigs.findByName("owner") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
