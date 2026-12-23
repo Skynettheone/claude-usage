@@ -7,6 +7,9 @@ plugins {
 val keyFile = providers.gradleProperty("claudeUsageKeyFile").orNull
 val keyPass = providers.gradleProperty("claudeUsageKeyPassword").orNull
 
+// scripts/release.py changes this. The code Android compares follows from it: 1.2.3 is 10203.
+val appVersion = "1.0.0"
+
 android {
     namespace = "io.github.skynettheone.gauge"
     compileSdk { version = release(libs.versions.target.sdk.get().toInt()) { minorApiLevel = 2 } }
@@ -15,8 +18,8 @@ android {
         applicationId = "io.github.skynettheone.gauge"
         minSdk = libs.versions.min.sdk.get().toInt()
         targetSdk = libs.versions.target.sdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersion.split('.').fold(0) { code, part -> code * 100 + part.toInt() }
+        versionName = appVersion
     }
     signingConfigs {
         if (keyFile != null && keyPass != null) {

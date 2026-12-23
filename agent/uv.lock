@@ -295,7 +295,6 @@ wheels = [
 
 [[package]]
 name = "usage-widget"
-version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "keyring" },

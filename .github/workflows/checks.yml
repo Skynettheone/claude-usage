@@ -1,0 +1,127 @@
+name: Checks
+
+# Tests every part. On main, a version that has no release yet is then built, signed and published.
+# docs/releasing.md explains it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version:
+    name: Version and changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: python3 scripts/release.py --check
+      - run: python3 -m unittest discover -s scripts
+
+  helper:
+    name: Laptop helper
+    # It uses Task Scheduler and Credential Manager, so it's tested where it runs.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults: {run: {working-directory: agent}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --locked pytest
+
+  worker:
+    name: Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: {run: {working-directory: worker}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: 24}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  app:
+    name: App
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: {run: {working-directory: android}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: {distribution: temurin, java-version: 21}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      # The tests draw the screens, which needs these even without a display.
+      - run: sudo apt-get update -q && sudo apt-get install -yq libgl1 libfontconfig1
+      - run: ./gradlew :shared:jvmTest :androidApp:testDebugUnitTest
+
+  release:
+    name: Release
+    needs: [version, helper, worker, app]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Is there something to release?
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.RELEASE_KEY != '' && secrets.RELEASE_KEY_PASSWORD != '' }}
+        run: |
+          version=$(python3 scripts/release.py --version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released."
+          elif [ "$HAS_KEY" != true ]; then
+            echo "::warning::v$version was not released, because the signing key's secrets are not set. See docs/releasing.md."
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.plan.outputs.go
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: {distribution: temurin, java-version: 21}
+      # No cache here, so nothing left by another run ends up in a signed app.
+      - if: steps.plan.outputs.go
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with: {cache-disabled: true}
+      - name: Build and sign
+        if: steps.plan.outputs.go
+        working-directory: android
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+          ORG_GRADLE_PROJECT_claudeUsageKeyFile: ${{ runner.temp }}/release.jks
+          ORG_GRADLE_PROJECT_claudeUsageKeyPassword: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          trap 'rm -f "$ORG_GRADLE_PROJECT_claudeUsageKeyFile"' EXIT
+          printf %s "$RELEASE_KEY" | base64 -di > "$ORG_GRADLE_PROJECT_claudeUsageKeyFile"
+          ./gradlew --no-daemon :androidApp:assembleRelease
+      - name: Check the signature and publish
+        if: steps.plan.outputs.go
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          # The same fingerprint as in the README. An app signed with any other key couldn't update people's phones.
+          FINGERPRINT: 53b5b2c16bfb3c5545267005defaf16f56a58b758593e0b70a1e77058570ba83
+        run: |
+          apk="claude-usage-$VERSION.apk"
+          mv android/androidApp/build/outputs/apk/release/androidApp-release.apk "$apk"
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$signer" verify --print-certs "$apk" | grep -q "SHA-256 digest: $FINGERPRINT"
+          python3 scripts/release.py --notes > notes.md
+          gh release create "v$VERSION" "$apk" --title "Claude Usage $VERSION" --notes-file notes.md --target "$GITHUB_SHA"
