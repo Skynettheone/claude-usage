@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/Android-12%2B-238636" alt="Android 12 or later">
   <a href="https://github.com/realiti4/claude-swap"><img src="https://img.shields.io/badge/requires-cswap-d97757" alt="Requires cswap"></a>
 </p>
-<p align="center"><a href="#features">Features</a> · <a href="#requirements">Requirements</a> · <a href="#set-up">Set up</a> · <a href="#cloud-backup">Cloud backup</a> · <a href="#privacy-and-safety">Privacy</a> · <a href="#faq">FAQ</a> · <a href="#credits">Credits</a></p>
+<p align="center"><a href="#features">Features</a> · <a href="#requirements">Requirements</a> · <a href="#set-up">Set up</a> · <a href="#cloud-backup">Cloud backup</a> · <a href="#privacy-and-safety">Privacy</a> · <a href="#faq">FAQ</a> · <a href="docs/README.md">Docs</a> · <a href="#credits">Credits</a></p>
 
 <p align="center"><img src=".github/preview.png" alt="The Usage, account and widget screens, with made-up accounts" width="860"></p>
 
@@ -51,7 +51,8 @@ the phone reads them from there. Nothing passes through anyone else's server.
 
 ## Set up
 
-It takes about 15 minutes, once. Run everything in PowerShell on the laptop that has cswap.
+It takes about 15 minutes, once. Run everything in PowerShell on the laptop that has cswap. Do it
+yourself: don't hand your keys or setup-tokens to an AI assistant or paste them into a chat.
 
 **1. Get the code.**
 
@@ -206,8 +207,8 @@ To turn it off, which deletes your Worker's copy of the token:
 usage-widget token remove <alias>
 ```
 
-The token itself works for up to a year. To cancel it, revoke it in that account's settings on
-claude.ai.
+The token itself works for up to a year. When one stops working, the app's Cloud backup screen says so.
+To cancel one sooner, revoke it in that account's settings on claude.ai.
 
 Each check is one or two requests for one token each, so 48 to 96 a day per account if the laptop is
 off all day. They introduce themselves as Claude Code, as cswap's own checks do.
@@ -224,9 +225,10 @@ every 10 min                                                       notifications
 
 | Folder | What |
 |---|---|
-| [`agent/`](agent/README.md) | `usage-widget` laptop helper (Python): sends cswap's usage, pairs the phone, manages cloud backup |
-| [`worker/`](worker/README.md) | Cloudflare Worker (TypeScript): keeps the last snapshot, serves the phone, runs cloud backup |
+| [`agent/`](docs/laptop-helper.md) | `usage-widget` laptop helper (Python): sends cswap's usage, pairs the phone, manages cloud backup |
+| [`worker/`](docs/worker.md) | Cloudflare Worker (TypeScript): keeps the last snapshot, serves the phone, runs cloud backup |
 | `android/` | The app and widget (Kotlin Multiplatform, Compose Multiplatform, Jetpack Glance) |
+| [`docs/`](docs/README.md) | More detail: every helper command, the Worker's routes and settings, timing and keys, releases |
 
 ## Privacy and safety
 
@@ -318,15 +320,15 @@ certificate's SHA-256 fingerprint is:
 
 ## Build it yourself
 
-The app needs JDK 21 and the Android SDK. Without a signing key of your own, the build is signed with
-your debug key.
+The app needs JDK 21 and the Android SDK. `-PdebugSigned` signs the build with
+your debug key, so you can install it.
 
 ```powershell
-cd android; .\gradlew :shared:jvmTest :androidApp:assembleRelease
+cd android; .\gradlew :shared:jvmTest :androidApp:assembleRelease -PdebugSigned
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the tests of each part, and [CHANGELOG.md](CHANGELOG.md)
-for what changed.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the tests of each part, [CHANGELOG.md](CHANGELOG.md) for
+what changed, and [Releasing](docs/releasing.md) for how a version gets published.
 
 ## Credits
 

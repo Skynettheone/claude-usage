@@ -1,6 +1,6 @@
 # Changelog
 
-Versions follow [semantic versioning](https://semver.org). The app, the laptop helper and the Worker share one version number.
+Versions follow [semantic versioning](https://semver.org). The app and the laptop helper share one version number, and the Worker is updated with them.
 
 ## 1.0.0, 23 December 2026
 
