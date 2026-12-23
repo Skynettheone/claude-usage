@@ -3,24 +3,24 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// The owner's signing key. Both lines live in ~/.gradle/gradle.properties, outside the repo, so they can't be committed.
+// The release signing key. Both lines live in ~/.gradle/gradle.properties, outside the repo, so they can't be committed.
 val keyFile = providers.gradleProperty("claudeUsageKeyFile").orNull
 val keyPass = providers.gradleProperty("claudeUsageKeyPassword").orNull
 
 android {
-    namespace = "dev.owner.claudeusage"
+    namespace = "io.github.skynettheone.gauge"
     compileSdk { version = release(libs.versions.target.sdk.get().toInt()) { minorApiLevel = 2 } }
 
     defaultConfig {
-        applicationId = "dev.owner.claudeusage"
+        applicationId = "io.github.skynettheone.gauge"
         minSdk = libs.versions.min.sdk.get().toInt()
         targetSdk = libs.versions.target.sdk.get().toInt()
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
     }
     signingConfigs {
         if (keyFile != null && keyPass != null) {
-            create("owner") {
+            create("release") {
                 storeFile = file(keyFile)
                 storePassword = keyPass
                 keyAlias = "claude-usage"
@@ -33,8 +33,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Without the owner's key, the debug key still gives an app that installs.
-            signingConfig = signingConfigs.findByName("owner") ?: signingConfigs.getByName("debug")
+            // Without that key the APK is left unsigned, so one signed by mistake can't be published.
+            // -PdebugSigned signs it with the debug key, to try on your own phone.
+            signingConfig = signingConfigs.findByName("release")
+                ?: if (providers.gradleProperty("debugSigned").isPresent) signingConfigs.getByName("debug") else null
         }
     }
     compileOptions {

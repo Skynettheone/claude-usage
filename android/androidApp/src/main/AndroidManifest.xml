@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Lets the owner allow the background refresh with one tap, instead of finding the battery page. -->
+    <!-- Lets you allow the background refresh with one tap, instead of finding the battery page. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
@@ -15,7 +15,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_transfer"
         android:icon="@mipmap/ic_launcher"
-        android:label="Claude usage"
+        android:label="Claude Usage"
         android:theme="@style/Gauge"
         android:usesCleartextTraffic="false">
         <activity
@@ -35,7 +35,7 @@
         <receiver
             android:name=".widget.GaugeWidgetReceiver"
             android:exported="true"
-            android:label="Claude usage">
+            android:label="Claude Usage">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

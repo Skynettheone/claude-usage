@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "claude-gauge"
+rootProject.name = "claude-usage"
 include(":shared", ":androidApp")

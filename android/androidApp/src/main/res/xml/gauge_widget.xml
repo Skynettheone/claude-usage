@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Redrawn after every refresh. Every 30 minutes Android redraws it as well, so an old reading shows its age. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:configure="dev.owner.claudeusage.MainActivity"
+    android:configure="io.github.skynettheone.gauge.MainActivity"
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minWidth="250dp"

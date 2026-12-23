@@ -11,7 +11,7 @@ kotlin {
     jvm()
 
     android {
-        namespace = "dev.owner.claudeusage.shared"
+        namespace = "io.github.skynettheone.gauge.shared"
         compileSdk { version = release(libs.versions.target.sdk.get().toInt()) { minorApiLevel = 2 } }
         minSdk = libs.versions.min.sdk.get().toInt()
         androidResources { enable = true }
@@ -31,7 +31,7 @@ kotlin {
             implementation(libs.ktor.mock)
             implementation(libs.coroutines.test)
         }
-        // Draws the screens to images, to compare with the design boards.
+        // Draws the screens to images, to look at without a phone.
         jvmTest.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.compose.ui.test)
@@ -39,7 +39,7 @@ kotlin {
     }
 }
 
-compose.resources { packageOfResClass = "dev.owner.claudeusage.res" }
+compose.resources { packageOfResClass = "io.github.skynettheone.gauge.res" }
 
 tasks.withType<Test>().configureEach {
     systemProperty("screens", layout.buildDirectory.dir("screens").get().asFile.path)
