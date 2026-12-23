@@ -3,7 +3,9 @@ import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
-from usage_widget import config
+import pytest
+
+from usage_widget import cli, config
 from usage_widget.cli import cmd_push
 from usage_widget.client import WorkerClient, WorkerError
 from usage_widget.cswap import CswapError
@@ -64,6 +66,17 @@ def test_network_errors_are_retried_then_reported(opener_factory):
     assert cmd_push(list_accounts=good_cswap, opener=opener, sleep=lambda s: None, now=NOW) == 1
     assert len(opener.requests) == 3
     assert "reach" in config.read_status()["lastError"]
+
+
+def test_the_scheduled_push_records_a_crash_without_its_text(monkeypatch):
+    def crash(argv):
+        raise RuntimeError("something with a private path in it")
+
+    monkeypatch.setattr(cli, "main", crash)
+    with pytest.raises(SystemExit) as stopped:
+        cli.main_background()
+    assert stopped.value.code == 1
+    assert config.read_status()["lastError"] == "unexpected error (RuntimeError)"
 
 
 def test_401_is_not_retried(opener_factory):

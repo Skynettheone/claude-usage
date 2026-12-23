@@ -1,7 +1,7 @@
 [project]
 name = "usage-widget"
-version = "0.1.0"
-description = "Pushes cswap usage to the Claude Gauge Worker so the phone can show it."
+version = "1.0.0"
+description = "Pushes cswap usage to the Claude Usage Worker so the phone can show it."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"

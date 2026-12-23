@@ -12,12 +12,11 @@ import subprocess
 import sys
 import time
 import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import config
-from .client import WorkerClient, WorkerError
+from . import __version__, config
+from .client import WorkerClient, WorkerError, open_url
 from .cswap import CswapError, run_cswap_list
 from .logs import setup_logging
 from .pairing import pair_payload, qr_text
@@ -64,7 +63,7 @@ def cmd_setup(url: str | None, *, new_keys: bool = False, runner=subprocess.run,
         url = ask("Worker URL (https://...): ")
     parsed = urllib.parse.urlparse(url.strip())
     if parsed.scheme != "https" or not parsed.netloc:
-        _err("The Worker URL must start with https:// (for example https://claude-gauge.<you>.workers.dev).")
+        _err("The Worker URL must start with https:// (for example https://claude-usage.<you>.workers.dev).")
         return 2
     url = url.strip().rstrip("/")
     config.save_config(config.Config(worker_url=url))
@@ -84,7 +83,7 @@ def cmd_setup(url: str | None, *, new_keys: bool = False, runner=subprocess.run,
     for name in SECRET_NAMES:
         print(f"  {secret_command(name)}")
     print()
-    print("Then check with: usage-widget push && usage-widget status")
+    print("Then run `usage-widget push`, and check it with `usage-widget status`.")
     return 0
 
 
@@ -104,10 +103,21 @@ def _client(opener) -> WorkerClient | None:
     return WorkerClient(cfg.worker_url, key, opener=opener)
 
 
-def cmd_token_add(alias: str, *, getpass=_getpass.getpass, opener=urllib.request.urlopen) -> int:
+TOKEN_WARNING = """Cloud backup is optional, and at your own risk. It uses this account's Claude token from
+your Worker, outside Claude Code. Anthropic says these tokens are only for Claude Code and
+its own apps, and that it can enforce this without notice, so the account could be restricted:
+https://code.claude.com/docs/en/legal-and-compliance
+"""
+
+
+def cmd_token_add(alias: str, *, getpass=_getpass.getpass, opener=open_url, ask=input) -> int:
     client = _client(opener)
     if client is None:
         return _not_set_up()
+    print(TOKEN_WARNING)
+    if ask(f"Turn on cloud backup for {alias} anyway? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing sent. Cloud backup stays off for this account.")
+        return 0
     token = getpass(f"Paste the setup-token for {alias} (hidden): ").strip()
     if not token:
         _err("No token entered; nothing sent.")
@@ -126,7 +136,7 @@ def cmd_token_add(alias: str, *, getpass=_getpass.getpass, opener=urllib.request
     return 0
 
 
-def cmd_token_remove(alias: str, *, opener=urllib.request.urlopen) -> int:
+def cmd_token_remove(alias: str, *, opener=open_url) -> int:
     client = _client(opener)
     if client is None:
         return _not_set_up()
@@ -135,7 +145,8 @@ def cmd_token_remove(alias: str, *, opener=urllib.request.urlopen) -> int:
     except WorkerError as e:
         _err(f"Couldn't remove the token: {e}")
         return 1
-    print(f"Removed the cloud backup token for {alias}.")
+    print(f"Removed the cloud backup token for {alias} from your Worker.")
+    print("The token itself still works until you revoke it in that account's settings on claude.ai.")
     return 0
 
 
@@ -145,15 +156,16 @@ def cmd_pair(*, rotate: bool = False) -> int:
         return _not_set_up()
     if rotate:
         config.set_key("phone", _new_key("phone"))
-        print("Made a new phone key. Give it to the Worker first, then scan:")
+        print("Made a new phone key. The old phone works until the Worker has it. In the worker folder, run:")
         print(f"  {secret_command('phone')}")
         print()
-    print("Scan this with the Claude usage app (Pair):")
+        print("Then:")
+    print("Scan this with the Claude Usage app (Pair):")
     print(qr_text(pair_payload(cfg.worker_url, config.get_key("phone"))))
     return 0
 
 
-def cmd_status(*, opener=urllib.request.urlopen) -> int:
+def cmd_status(*, opener=open_url) -> int:
     cfg = config.load_config()
     if not cfg:
         return _not_set_up()
@@ -181,7 +193,7 @@ def cmd_status(*, opener=urllib.request.urlopen) -> int:
     return 0
 
 
-def cmd_push(*, list_accounts=run_cswap_list, opener=urllib.request.urlopen, sleep=time.sleep, now: datetime | None = None) -> int:
+def cmd_push(*, list_accounts=run_cswap_list, opener=open_url, sleep=time.sleep, now: datetime | None = None) -> int:
     """One push. Exit 0 pushed, 1 failed (status records why), 2 not set up."""
     log = setup_logging()
     now = now or datetime.now(timezone.utc)
@@ -218,7 +230,8 @@ def cmd_push(*, list_accounts=run_cswap_list, opener=urllib.request.urlopen, sle
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="usage-widget", description="Pushes cswap usage to your Claude Gauge Worker.")
+    p = argparse.ArgumentParser(prog="usage-widget", description="Pushes cswap usage to your Claude Usage Worker.")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("push", help="push cswap usage to the Worker once")
     setup = sub.add_parser("setup", help="save the Worker URL, make keys and schedule the push")
@@ -259,4 +272,11 @@ def main_background() -> None:
     if sys.stdout is None:
         import io
         sys.stdout = sys.stderr = io.StringIO()
-    sys.exit(main(["push"]))
+    try:
+        code = main(["push"])
+    except Exception as e:
+        # Nobody sees this window, so `usage-widget status` has to say it. The text of an error can hold paths.
+        config.write_status(lastAttempt=iso(datetime.now(timezone.utc)), lastError=f"unexpected error ({type(e).__name__})")
+        setup_logging().error("push failed: unexpected %s", type(e).__name__)
+        code = 1
+    sys.exit(code)

@@ -22,7 +22,7 @@ def task_xml(command: str, user: str) -> str:
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Pushes cswap usage to the Claude Gauge Worker.</Description>
+    <Description>Pushes cswap usage to the Claude Usage Worker.</Description>
     <URI>\\{escape(TASK_NAME)}</URI>
   </RegistrationInfo>
   <Triggers>

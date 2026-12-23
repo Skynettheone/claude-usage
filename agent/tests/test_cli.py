@@ -63,11 +63,29 @@ def test_secret_without_setup_fails(capsys):
     assert cli.cmd_secret("laptop") == 2
 
 
+def yes(prompt):
+    return "y"
+
+
+def test_token_add_warns_and_sends_nothing_without_a_yes(capsys, opener_factory):
+    setup(capsys)
+    opener = opener_factory()
+
+    def never(prompt):
+        raise AssertionError("asked for a token")
+
+    for answer in ("", "n", "no thanks"):
+        assert cli.cmd_token_add("work", getpass=never, ask=lambda p: answer, opener=opener) == 0
+    out = capsys.readouterr().out
+    assert "at your own risk" in out and "Nothing sent" in out
+    assert opener.requests == []
+
+
 def test_token_add_reads_hidden_and_never_stores(capsys, opener_factory):
     setup(capsys)
     token = "sk-ant-oat01-made-up-token-value"
     opener = opener_factory(204)
-    assert cli.cmd_token_add("work", getpass=lambda prompt: f"  {token}\n", opener=opener) == 0
+    assert cli.cmd_token_add("work", getpass=lambda prompt: f"  {token}\n", ask=yes, opener=opener) == 0
     sent = json.loads(opener.requests[0].data)
     assert sent == {"token": token}
     out = capsys.readouterr()
@@ -79,14 +97,14 @@ def test_token_add_reads_hidden_and_never_stores(capsys, opener_factory):
 
 def test_token_add_unknown_alias_explains(capsys, opener_factory):
     setup(capsys)
-    assert cli.cmd_token_add("nobody", getpass=lambda p: "sk-ant-x", opener=opener_factory(404)) == 1
+    assert cli.cmd_token_add("nobody", getpass=lambda p: "sk-ant-x", ask=yes, opener=opener_factory(404)) == 1
     assert "isn't in cswap's last push" in capsys.readouterr().err
 
 
 def test_token_add_empty_is_refused(capsys, opener_factory):
     setup(capsys)
     opener = opener_factory()
-    assert cli.cmd_token_add("work", getpass=lambda p: "   ", opener=opener) == 2
+    assert cli.cmd_token_add("work", getpass=lambda p: "   ", ask=yes, opener=opener) == 2
     assert opener.requests == []
 
 

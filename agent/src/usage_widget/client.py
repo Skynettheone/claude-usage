@@ -21,18 +21,28 @@ class WorkerError(Exception):
         self.status = status
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib sends the Authorization header on to wherever it's redirected, so it never follows."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+open_url = urllib.request.build_opener(_NoRedirects).open
+
+
 def _explain(status: int) -> str:
     if status == 401:
         return "the Worker refused the key (401): run `usage-widget setup` again or re-set the secrets"
     if status == 429:
-        return "too many failed keys from this network: wait 15 minutes"
+        return "Cloudflare says there were too many requests (429): try again later"
     if status == 404:
         return "not found (404)"
     return f"the Worker answered {status}"
 
 
 class WorkerClient:
-    def __init__(self, url: str, laptop_key: str, opener=urllib.request.urlopen, sleep=time.sleep):
+    def __init__(self, url: str, laptop_key: str, opener=open_url, sleep=time.sleep):
         self.url = url.rstrip("/")
         self.laptop_key = laptop_key
         self.opener = opener
@@ -82,7 +92,7 @@ class WorkerClient:
         self._send("DELETE", f"/tokens/{urllib.parse.quote(alias, safe='')}")
 
     def ping(self) -> bool:
-        """True when the Worker answers at all. Sends no key, so it can't trip the rate limit."""
+        """True when the Worker answers at all. Sends no key."""
         try:
             self._request("GET", "/", key=None)
             return True
