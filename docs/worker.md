@@ -6,7 +6,7 @@ The Cloudflare Worker sits between the laptop and the phone. It runs on Cloudfla
 
 | Route | Who calls it | What it does |
 |---|---|---|
-| `POST /push` | Laptop agent, every 10 min | Saves the latest `cswap list --json` reading. Aliases missing from the push lose their token and cloud state. |
+| `POST /push` | Laptop agent, every 10 min and when accounts change | Saves the latest `cswap list --json` reading. Aliases that are missing from the push, or now have another email, lose their token and cloud state. |
 | `PUT /tokens/<alias>` | `usage-widget token add` | Stores that alias's setup-token, encrypted with AES-GCM. |
 | `DELETE /tokens/<alias>` | `usage-widget token remove` | Deletes the token and the cloud state for that alias. |
 | `GET /usage` | Phone | Returns the merged usage for every account. Tokens, errors and paths are never included. |

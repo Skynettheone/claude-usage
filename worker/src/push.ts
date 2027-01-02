@@ -26,6 +26,10 @@ export function validatePush(body: unknown): PushBody | string {
   return { schemaVersion: 1, fetchedAt: b.fetchedAt, accounts };
 }
 
+/** An alias can be given to another login. An email that is missing says nothing. */
+const sameLogin = (a: AccountRecord, b: AccountRecord) =>
+  !a.email || !b.email || a.email.toLowerCase() === b.email.toLowerCase();
+
 export async function handlePush(req: Request, env: Env, now: number): Promise<Response> {
   const text = await req.text();
   if (text.length > MAX_PUSH_BYTES) return status(413, "push too large");
@@ -39,9 +43,12 @@ export async function handlePush(req: Request, env: Env, now: number): Promise<R
   if (typeof push === "string") return status(400, push);
 
   const previous = await getLaptop(env);
-  const keep = new Set(push.accounts.map((a) => a.alias));
-  const dropped = (previous?.accounts ?? []).map((a) => a.alias).filter((a) => !keep.has(a));
-  await Promise.all(dropped.map((alias) => forgetAlias(env, alias)));
+  const current = new Map(push.accounts.map((a) => [a.alias, a]));
+  const gone = (previous?.accounts ?? []).filter((old) => {
+    const next = current.get(old.alias);
+    return !next || !sameLogin(old, next);
+  });
+  await Promise.all(gone.map((a) => forgetAlias(env, a.alias)));
 
   const snap: LaptopSnapshot = { fetchedAt: push.fetchedAt, receivedAt: new Date(now).toISOString(), accounts: push.accounts };
   await env.USAGE.put(KV.laptop, JSON.stringify(snap));

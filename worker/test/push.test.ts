@@ -70,6 +70,25 @@ describe("POST /push", () => {
     expect(await env.USAGE.get(KV.cloud("d-beta"))).toBeNull();
   });
 
+  it("removes token and cloud state when an alias now names another login", async () => {
+    await call("/push", { method: "POST", key: LAPTOP, body: body("s-alpha", "s-beta") });
+    await call("/tokens/s-alpha", { method: "PUT", key: LAPTOP, body: { token: "made-up" } });
+    await call("/tokens/s-beta", { method: "PUT", key: LAPTOP, body: { token: "made-up" } });
+    const moved = [record("s-alpha", { email: "someone-else@example.com" }), record("s-beta", { email: "S-Beta@example.com" })];
+    await call("/push", { method: "POST", key: LAPTOP, body: { ...body(), accounts: moved } });
+    expect(await env.USAGE.get(KV.token("s-alpha"))).toBeNull();
+    expect(await env.USAGE.get(KV.cloud("s-alpha"))).toBeNull();
+    // The same login in other capitals.
+    expect(await env.USAGE.get(KV.token("s-beta"))).not.toBeNull();
+  });
+
+  it("keeps the token when an email is missing", async () => {
+    await call("/push", { method: "POST", key: LAPTOP, body: body("m-alpha") });
+    await call("/tokens/m-alpha", { method: "PUT", key: LAPTOP, body: { token: "made-up" } });
+    await call("/push", { method: "POST", key: LAPTOP, body: { ...body(), accounts: [record("m-alpha", { email: "" })] } });
+    expect(await env.USAGE.get(KV.token("m-alpha"))).not.toBeNull();
+  });
+
   it("shows a new alias with no cloud backup", async () => {
     await call("/push", { method: "POST", key: LAPTOP, body: body("n-alpha", "n-new") });
     const usage = (await (await call("/usage", { key: "test-phone-key" })).json()) as { accounts: { alias: string; cloudBackup: string }[] };
