@@ -1,6 +1,6 @@
 # Laptop helper
 
-`usage-widget` runs `cswap list --json` every 10 minutes, keeps only the fields the phone needs, and pushes them to your Worker. It runs nothing else from cswap, and never touches cswap's accounts or your Claude logins. To install it, follow [Set up](../README.md#set-up).
+`usage-widget` runs `cswap list --json` every 10 minutes, keeps only the fields the phone needs, and pushes them to your Worker. It runs nothing else from cswap, and never changes cswap's accounts or your Claude logins. The scheduled task looks every minute whether cswap's own account list (`.claude-swap-backup\sequence.json` in your user folder, which holds no logins) has changed, and pushes at once if it has. To install it, follow [Set up](../README.md#set-up).
 
 ## What it sends
 
@@ -31,4 +31,4 @@ schtasks /Change /TN "usage-widget push" /ENABLE
 
 ## Files
 
-The keys are in Windows Credential Manager. Everything else lives in `%LOCALAPPDATA%\usage-widget\`: `config.json` (the Worker URL only), `status.json` (the last push) and `logs\agent.log` (1 MB, three old copies kept). Logs replace keys, tokens and file paths with `[redacted]` and `[path]`.
+The keys are in Windows Credential Manager. Everything else lives in `%LOCALAPPDATA%\usage-widget\`: `config.json` (the Worker URL only), `status.json` (the last push, and a fingerprint of the account list) and `logs\agent.log` (1 MB, three old copies kept). Logs replace keys, tokens and file paths with `[redacted]` and `[path]`.

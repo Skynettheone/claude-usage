@@ -19,7 +19,7 @@ def test_runs_at_normal_priority():
 def test_triggers():
     root = parsed()
     rep = root.find("t:Triggers/t:TimeTrigger/t:Repetition/t:Interval", NS)
-    assert rep.text == "PT10M"
+    assert rep.text == "PT1M"
     logon = root.find("t:Triggers/t:LogonTrigger", NS)
     assert logon.find("t:UserId", NS).text == r"LAPTOP\owner"
     sub = root.find("t:Triggers/t:EventTrigger/t:Subscription", NS).text
@@ -60,5 +60,5 @@ def test_register_runs_schtasks_with_a_utf16_file():
     assert cmd[:4] == ["schtasks", "/Create", "/TN", TASK_NAME]
     assert TASK_NAME == "usage-widget push"
     assert cmd[-1] == "/F"
-    assert "PT10M" in seen["text"]
+    assert "PT1M" in seen["text"]
     assert not Path(cmd[cmd.index("/XML") + 1]).exists()  # temp file removed

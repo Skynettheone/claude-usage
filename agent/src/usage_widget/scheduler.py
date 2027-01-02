@@ -1,4 +1,4 @@
-"""The Windows scheduled task that pushes every 10 minutes, at logon and on wake."""
+"""The Windows scheduled task. It ticks every minute, at logon and on wake, and `due` decides which ticks push."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def task_xml(command: str, user: str) -> str:
       <StartBoundary>2026-01-01T00:00:00</StartBoundary>
       <Enabled>true</Enabled>
       <Repetition>
-        <Interval>PT10M</Interval>
+        <Interval>PT1M</Interval>
         <StopAtDurationEnd>false</StopAtDurationEnd>
       </Repetition>
     </TimeTrigger>

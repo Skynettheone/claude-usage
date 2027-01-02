@@ -18,6 +18,7 @@ from pathlib import Path
 from . import __version__, config
 from .client import WorkerClient, WorkerError, open_url
 from .cswap import CswapError, run_cswap_list
+from .due import accounts_mark, is_due
 from .logs import setup_logging
 from .pairing import pair_payload, qr_text
 from .sanitize import iso, sanitize
@@ -72,7 +73,7 @@ def cmd_setup(url: str | None, *, new_keys: bool = False, runner=subprocess.run,
             config.set_key(name, _new_key(name))
     try:
         register_task(task_xml(bg_command or _background_command(), _current_user()), runner=runner)
-        task_line = f"Scheduled task \"{TASK_NAME}\" pushes every 10 minutes, at logon and on wake."
+        task_line = f"Scheduled task \"{TASK_NAME}\" pushes every 10 minutes, and within a minute of an account change."
     except (SchedulerError, OSError) as e:
         task_line = f"Couldn't create the scheduled task ({e}). Run `usage-widget setup {url}` again."
     print(f"Saved the Worker URL: {url}")
@@ -202,11 +203,13 @@ def cmd_push(*, list_accounts=run_cswap_list, opener=open_url, sleep=time.sleep,
         print("Not set up yet: run `usage-widget setup` first.", file=sys.stderr)
         return 2
     stamp = iso(now)
+    # Taken before cswap runs, so an account that changes meanwhile gets a push of its own.
+    accounts = accounts_mark(config.read_status().get("cswapAccounts"))
 
     took = ""
 
     def fail(message: str) -> int:
-        config.write_status(lastAttempt=stamp, lastError=message)
+        config.write_status(lastAttempt=stamp, lastError=message, cswapAccounts=accounts)
         log.warning("push failed: %s%s", message, took)
         return 1
 
@@ -224,7 +227,7 @@ def cmd_push(*, list_accounts=run_cswap_list, opener=open_url, sleep=time.sleep,
         WorkerClient(cfg.worker_url, key, opener=opener, sleep=sleep).push(body)
     except WorkerError as e:
         return fail(str(e))
-    config.write_status(lastAttempt=stamp, lastSuccess=stamp, lastError=None, lastAccounts=len(body["accounts"]))
+    config.write_status(lastAttempt=stamp, lastSuccess=stamp, lastError=None, lastAccounts=len(body["accounts"]), cswapAccounts=accounts)
     log.info("pushed %d accounts%s", len(body["accounts"]), took)
     return 0
 
@@ -273,7 +276,7 @@ def main_background() -> None:
         import io
         sys.stdout = sys.stderr = io.StringIO()
     try:
-        code = main(["push"])
+        code = main(["push"]) if is_due(datetime.now(timezone.utc)) else 0
     except Exception as e:
         # Nobody sees this window, so `usage-widget status` has to say it. The text of an error can hold paths.
         config.write_status(lastAttempt=iso(datetime.now(timezone.utc)), lastError=f"unexpected error ({type(e).__name__})")

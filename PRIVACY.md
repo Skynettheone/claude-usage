@@ -33,7 +33,7 @@ Your Claude logins, conversations, code and files are never read or sent.
 
 - **The app** gets your usage from your Worker, over HTTPS. Nothing about you or your accounts goes anywhere else.
 - **The app also asks GitHub** once a day, and when you tap Check for updates, which version of the app is the newest. Like any website, GitHub sees your phone's internet address. The request holds nothing else about you, your accounts or your Worker. To stop the daily check, turn off **Check every day** in About. Updates and links open in your browser when you tap them. [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) applies to all of this.
-- **The laptop helper** talks only to your Worker. Every 10 minutes it also runs `cswap list --json`, and cswap gets your usage from Anthropic with the logins it already has.
+- **The laptop helper** talks only to your Worker. Every 10 minutes it also runs `cswap list --json`, and cswap gets your usage from Anthropic with the logins it already has. Every minute it checks cswap's account list on the laptop for changes, which holds names, emails and organizations but no logins.
 - **Your Worker** talks to Anthropic only if you turn on cloud backup. While the laptop is off, it then sends one or two one-token requests per account every 30 minutes, with that account's token, to read its limits. The requests introduce themselves as Claude Code, and [Anthropic's privacy policy](https://www.anthropic.com/legal/privacy) applies.
 
 ## Permissions on the phone

@@ -2,6 +2,13 @@
 
 Versions follow [semantic versioning](https://semver.org). The app and the laptop helper share one version number, and the Worker is updated with them.
 
+## Unreleased
+
+- An account you add, remove, rename or replace in cswap is sent within a minute, instead of with the next 10-minute push. The phone shows it at its next refresh.
+- When a name in cswap moves to another login, the Worker forgets the old login's cloud backup token and numbers. Before, they stayed under the new one.
+
+Update the laptop helper, then run `usage-widget setup` again so its scheduled task changes. The Worker needs updating too. The app doesn't.
+
 ## 1.1.1, 23 December 2026
 
 The same app as 1.1.0, published again because the project moved to a new repository.
