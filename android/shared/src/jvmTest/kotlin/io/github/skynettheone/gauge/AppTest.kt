@@ -46,6 +46,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
@@ -65,9 +66,11 @@ class AppTest {
     private val recorder = Recorder(HistoryStore(files[1]), files[2], files[3], settings)
     private val log = ActivityLog(files[5])
     private var answer = TWO
-    private val worker = MockEngine { respond(answer) }
+    private var asked = ""
+    private val worker = MockEngine { respond(if (it.url.encodedPath == "/refresh") asked else answer) }
+    private val fetches get() = worker.requestHistory.count { it.url.encodedPath == "/usage" }
     private val repository = UsageRepository(
-        UsageApi(worker), vault, files[4], isOnline = { true },
+        UsageApi(worker), vault, files[4], isOnline = { true }, lookEvery = 20.milliseconds,
         onFresh = { prev, next, now -> recorder.record(prev, next, now) },
     )
     private var newest = "1.2.3"
@@ -249,10 +252,10 @@ class AppTest {
 
         model.openTab(Tab.Usage)
         fun refreshed(body: String) {
-            val before = worker.requestHistory.size
+            val before = fetches
             answer = body
             model.refresh()
-            waitUntil(timeoutMillis = 5_000) { worker.requestHistory.size == before + 1 && !model.refreshing.value }
+            waitUntil(timeoutMillis = 5_000) { fetches == before + 1 && !model.refreshing.value }
             waitForIdle()
         }
         refreshed(REFUSED)
@@ -268,9 +271,9 @@ class AppTest {
         start()
         val opened = restarts
         fun press() {
-            val before = worker.requestHistory.size
+            val before = fetches
             model.refresh()
-            waitUntil(timeoutMillis = 5_000) { worker.requestHistory.size == before + 1 && !model.refreshing.value }
+            waitUntil(timeoutMillis = 5_000) { fetches == before + 1 && !model.refreshing.value }
         }
         press()
         assertEquals(opened + 1, restarts)
@@ -280,9 +283,33 @@ class AppTest {
     }
 
     @Test
+    fun `refresh waits for the laptop and then drops an account it no longer has`() = runComposeUiTest {
+        start()
+        onAllNodesWithText("bravo").onFirst().assertExists()
+        asked = """{"askedAt":"2026-12-21T09:59:30Z"}"""
+        model.refresh()
+        assertTrue(model.refreshing.value)
+        answer = """{"schemaVersion":1,"generatedAt":"2026-12-21T10:00:20Z","laptopLastSeen":"2026-12-21T10:00:10Z","accounts":[
+            {"alias":"alpha","source":"laptop","cloudBackup":"ready","limits":{"sevenDay":{"pct":12}}}]}"""
+        waitUntil(timeoutMillis = 5_000) { !model.refreshing.value }
+        waitForIdle()
+        assertEquals(0, onAllNodesWithText("bravo").fetchSemanticsNodes().size)
+        assertNull(model.toast.value)
+    }
+
+    @Test
+    fun `a laptop that does not answer is said so`() = runComposeUiTest {
+        start()
+        asked = """{"askedAt":"2026-12-21T09:59:30Z"}"""
+        model.refresh()
+        waitUntil(timeoutMillis = 5_000) { !model.refreshing.value }
+        assertEquals("Your laptop didn't answer", model.toast.value?.text)
+    }
+
+    @Test
     fun `pulling down far enough refreshes, a small pull does not`() = runComposeUiTest {
         start()
-        val before = worker.requestHistory.size
+        val before = fetches
         fun pull(distance: Float) = onRoot().performTouchInput {
             down(topCenter + Offset(0f, 200f))
             repeat(20) { moveBy(Offset(0f, distance.dp.toPx() / 20)) }
@@ -290,9 +317,9 @@ class AppTest {
         }
         pull(60f)
         waitForIdle()
-        assertEquals(before, worker.requestHistory.size)
+        assertEquals(before, fetches)
         pull(260f)
-        waitUntil(timeoutMillis = 5_000) { worker.requestHistory.size == before + 1 }
+        waitUntil(timeoutMillis = 5_000) { fetches == before + 1 }
     }
 
     @Test

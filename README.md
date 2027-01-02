@@ -242,7 +242,7 @@ every 10 min                                                       notifications
 - **Your Claude logins never leave the laptop.** The phone gets usage numbers, account names, emails
   and plans, and never a token or a file path.
 - **Keys stay put.** The laptop keeps them in Windows Credential Manager, and the phone encrypts its
-  read-only key with the Android Keystore.
+  key, which can't change anything, with the Android Keystore.
 - **Lost your phone?** Run `usage-widget pair --rotate`, then the command it prints, in the
   `worker` folder. The old phone works until you run that command.
 

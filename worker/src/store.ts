@@ -1,6 +1,7 @@
 import { KV, type CloudState, type Env, type LaptopSnapshot } from "./types";
 
-export const getLaptop = (env: Env) => env.USAGE.get<LaptopSnapshot>(KV.laptop, "json");
+// Cached for the shortest time KV allows, so the phone sees a push soon.
+export const getLaptop = (env: Env) => env.USAGE.get<LaptopSnapshot>(KV.laptop, { type: "json", cacheTtl: 30 });
 
 export const getCloud = (env: Env, alias: string) => env.USAGE.get<CloudState>(KV.cloud(alias), "json");
 

@@ -73,7 +73,7 @@ def cmd_setup(url: str | None, *, new_keys: bool = False, runner=subprocess.run,
             config.set_key(name, _new_key(name))
     try:
         register_task(task_xml(bg_command or _background_command(), _current_user()), runner=runner)
-        task_line = f"Scheduled task \"{TASK_NAME}\" pushes every 10 minutes, and within a minute of an account change."
+        task_line = f"Scheduled task \"{TASK_NAME}\" pushes every 10 minutes, and within a minute of an account change or a refresh on the phone."
     except (SchedulerError, OSError) as e:
         task_line = f"Couldn't create the scheduled task ({e}). Run `usage-widget setup {url}` again."
     print(f"Saved the Worker URL: {url}")
@@ -232,6 +232,11 @@ def cmd_push(*, list_accounts=run_cswap_list, opener=open_url, sleep=time.sleep,
     return 0
 
 
+def phone_is_waiting(*, opener=open_url) -> bool:
+    client = _client(opener)
+    return client is not None and client.phone_is_waiting()
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="usage-widget", description="Pushes cswap usage to your Claude Usage Worker.")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
@@ -276,7 +281,7 @@ def main_background() -> None:
         import io
         sys.stdout = sys.stderr = io.StringIO()
     try:
-        code = main(["push"]) if is_due(datetime.now(timezone.utc)) else 0
+        code = main(["push"]) if is_due(datetime.now(timezone.utc)) or phone_is_waiting() else 0
     except Exception as e:
         # Nobody sees this window, so `usage-widget status` has to say it. The text of an error can hold paths.
         config.write_status(lastAttempt=iso(datetime.now(timezone.utc)), lastError=f"unexpected error ({type(e).__name__})")

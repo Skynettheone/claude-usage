@@ -26,13 +26,17 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val app = applicationContext as GaugeApplication
         app.repository.load()
         // A failed fetch keeps the saved numbers, and the next run is soon enough to try again.
+        val tapped = inputData.getBoolean(TAPPED, false)
         val result = try {
-            app.repository.refresh()
+            app.repository.refresh().also {
+                if (tapped && it == RefreshResult.Ok && app.repository.isPaired()) {
+                    restart(app)
+                    app.repository.refreshFromLaptop()
+                }
+            }
         } finally {
             app.updating.value = false
         }
-        val tapped = inputData.getBoolean(TAPPED, false)
-        if (tapped && result == RefreshResult.Ok && app.repository.isPaired()) restart(app)
         val reason = if (tapped) RefreshReason.Widget else RefreshReason.Background
         app.log.refreshed(reason, result, app.repository.cached.value?.snapshot)
         app.redrawWidgets()

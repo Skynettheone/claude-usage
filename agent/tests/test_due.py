@@ -111,7 +111,41 @@ def test_the_scheduled_run_pushes_only_when_due(monkeypatch):
     monkeypatch.setattr(cli, "main", lambda argv: ran.append(argv) or 0)
     for answer in (False, True):
         monkeypatch.setattr(cli, "is_due", lambda now: answer)
+        monkeypatch.setattr(cli, "phone_is_waiting", lambda: False)
         with pytest.raises(SystemExit) as stopped:
             cli.main_background()
         assert stopped.value.code == 0
+    assert ran == [["push"]]
+
+
+@pytest.mark.parametrize("status, body, pushes", [
+    (200, {"wanted": True}, True),
+    (200, {"wanted": False}, False),
+    (200, ["odd"], False),
+    (404, b"", False),  # a Worker from before this
+    (500, b"", False),
+])
+def test_a_reload_on_the_phone_is_due(opener_factory, status, body, pushes):
+    push()
+    opener = opener_factory(status, bodies={status: body})
+    assert cli.phone_is_waiting(opener=opener) is pushes
+    (req,) = opener.requests
+    assert (req.get_method(), req.full_url) == ("GET", "https://gauge.example.workers.dev/wanted")
+    assert req.get_header("Authorization") == "Bearer made-up"
+
+
+def test_an_unreachable_worker_is_not_waiting(opener_factory):
+    import urllib.error
+
+    push()
+    assert cli.phone_is_waiting(opener=opener_factory(urllib.error.URLError("x"))) is False
+
+
+def test_the_scheduled_run_pushes_for_a_waiting_phone(monkeypatch):
+    ran = []
+    monkeypatch.setattr(cli, "main", lambda argv: ran.append(argv) or 0)
+    monkeypatch.setattr(cli, "is_due", lambda now: False)
+    monkeypatch.setattr(cli, "phone_is_waiting", lambda: True)
+    with pytest.raises(SystemExit):
+        cli.main_background()
     assert ran == [["push"]]

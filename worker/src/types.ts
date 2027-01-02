@@ -83,6 +83,7 @@ export interface UsageResponse {
 
 export const KV = {
   laptop: "laptop",
+  wanted: "wanted",
   cloud: (alias: string) => `cloud:${alias}`,
   token: (alias: string) => `token:${alias}`,
 } as const;

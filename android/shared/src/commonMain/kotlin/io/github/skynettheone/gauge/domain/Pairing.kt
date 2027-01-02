@@ -1,6 +1,6 @@
 package io.github.skynettheone.gauge.domain
 
-/** The Worker's address and the phone's read-only key. The key never appears in [toString]. */
+/** The Worker's address and the phone's key, which can read usage and ask the laptop for new numbers. The key never appears in [toString]. */
 data class Pairing(val url: String, val phoneKey: String) {
     override fun toString() = "Pairing(url=$url)"
 }

@@ -1,6 +1,6 @@
 # Laptop helper
 
-`usage-widget` runs `cswap list --json` every 10 minutes, keeps only the fields the phone needs, and pushes them to your Worker. It runs nothing else from cswap, and never changes cswap's accounts or your Claude logins. The scheduled task looks every minute whether cswap's own account list (`.claude-swap-backup\sequence.json` in your user folder, which holds no logins) has changed, and pushes at once if it has. To install it, follow [Set up](../README.md#set-up).
+`usage-widget` runs `cswap list --json` every 10 minutes, keeps only the fields the phone needs, and pushes them to your Worker. It runs nothing else from cswap, and never changes cswap's accounts or your Claude logins. The scheduled task looks every minute whether cswap's own account list (`.claude-swap-backup\sequence.json` in your user folder, which holds no logins) has changed, and asks your Worker whether someone tapped refresh on the phone. It pushes at once if so. To install it, follow [Set up](../README.md#set-up).
 
 ## What it sends
 

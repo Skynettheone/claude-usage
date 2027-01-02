@@ -85,6 +85,14 @@ class WorkerClient:
     def push(self, body: dict) -> None:
         self._send("POST", "/push", body)
 
+    def phone_is_waiting(self) -> bool:
+        """True when someone tapped refresh on the phone. Tried once, because the next minute asks again."""
+        try:
+            answer = json.loads(self._send("GET", "/wanted", retry=False))
+        except (WorkerError, ValueError):
+            return False  # includes a Worker too old to know
+        return isinstance(answer, dict) and answer.get("wanted") is True
+
     def put_token(self, alias: str, token: str) -> None:
         self._send("PUT", f"/tokens/{urllib.parse.quote(alias, safe='')}", {"token": token})
 

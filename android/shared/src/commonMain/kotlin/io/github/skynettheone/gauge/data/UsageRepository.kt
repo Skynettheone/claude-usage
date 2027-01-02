@@ -4,7 +4,9 @@ import io.github.skynettheone.gauge.domain.Pairing
 import io.github.skynettheone.gauge.domain.UsageJson
 import io.github.skynettheone.gauge.domain.UsageSnapshot
 import io.github.skynettheone.gauge.domain.decodeSnapshot
+import io.github.skynettheone.gauge.domain.laptopOffFor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +14,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** One small text file. */
@@ -39,6 +43,9 @@ interface KeyVault {
 @Serializable
 data class CachedSnapshot(val snapshot: UsageSnapshot, val fetchedLocallyAt: Instant)
 
+// The laptop looks for a request every minute, and its push takes a while to reach the phone.
+private const val LOOKS = 10
+
 enum class RefreshResult { Ok, Offline, Unreachable, Unauthorized, NotPaired }
 
 /** The last good response. A failed refresh never replaces it. [onFresh] sees each new one beside the one before. */
@@ -48,6 +55,7 @@ class UsageRepository(
     private val store: TextStore,
     private val isOnline: () -> Boolean,
     private val now: () -> Instant = Clock.System::now,
+    private val lookEvery: Duration = 15.seconds,
     private val onFresh: suspend (prev: UsageSnapshot?, next: UsageSnapshot, now: Instant) -> Unit = { _, _, _ -> },
 ) {
     private val state = MutableStateFlow<CachedSnapshot?>(null)
@@ -67,6 +75,29 @@ class UsageRepository(
 
     suspend fun refresh(): RefreshResult = lock.withLock {
         fetch(vault.load() ?: return@withLock RefreshResult.NotPaired)
+    }
+
+    /**
+     * After a [refresh], asks the laptop for newer numbers and waits until they are in. False when they didn't
+     * come, null when there was no use in asking: the laptop is off, or the Worker can't pass it on.
+     */
+    suspend fun refreshFromLaptop(): Boolean? {
+        val pairing = vault.load() ?: return null
+        val shown = state.value?.snapshot ?: return null
+        if (laptopOffFor(shown, shown.generatedAt) != null) return null
+        val asked = try {
+            api.askLaptop(pairing)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        repeat(LOOKS) {
+            delay(lookEvery)
+            if (refresh() == RefreshResult.NotPaired) return null
+            if ((state.value?.snapshot?.laptopLastSeen ?: Instant.DISTANT_PAST) > asked) return true
+        }
+        return false
     }
 
     /** Pairs with a Worker, keeping the pairing only when it answers with usage. */

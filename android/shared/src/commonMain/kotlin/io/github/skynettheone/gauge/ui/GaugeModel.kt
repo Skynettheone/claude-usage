@@ -121,8 +121,16 @@ class GaugeModel(
                 result.value = answer
                 activity.refreshed(reason, answer, cached.value?.snapshot)
                 if (answer == RefreshResult.Ok) forgetFinishedAlerts()
-                // Usage shows the outcome itself.
-                if (reason == RefreshReason.ByHand && stack.value.last() != Place.Main(Tab.Usage)) say(answer.problem ?: "Up to date")
+                if (reason != RefreshReason.ByHand) return@launch
+                // The Worker's numbers are on screen by now. Newer ones can take the laptop a minute.
+                val sent = if (answer == RefreshResult.Ok) repository.refreshFromLaptop() else null
+                if (sent == true) forgetFinishedAlerts()
+                when {
+                    !repository.isPaired() -> {}
+                    sent == false -> say("Your laptop didn't answer")
+                    // Usage shows the outcome itself.
+                    stack.value.last() != Place.Main(Tab.Usage) -> say(answer.problem ?: "Up to date")
+                }
             } finally {
                 busy.value = false
             }

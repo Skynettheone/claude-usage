@@ -2,6 +2,7 @@ import { checkAuth, status } from "./auth";
 import { handleUsage } from "./usage";
 import { handlePush } from "./push";
 import { handleTokenDelete, handleTokenPut } from "./tokens";
+import { handleRefresh, handleWanted } from "./wanted";
 import { runCron } from "./cron";
 import type { Env } from "./types";
 
@@ -30,6 +31,8 @@ const routes: Route[] = [
   { method: "PUT", match: tokenPath, role: "laptop", handle: (r, e, _n, a) => handleTokenPut(r, e, a) },
   { method: "DELETE", match: tokenPath, role: "laptop", handle: (_r, e, _n, a) => handleTokenDelete(e, a) },
   { method: "GET", match: exact("/usage"), role: "phone", handle: (_r, e, n) => handleUsage(e, n) },
+  { method: "POST", match: exact("/refresh"), role: "phone", handle: (_r, e, n) => handleRefresh(e, n) },
+  { method: "GET", match: exact("/wanted"), role: "laptop", handle: (_r, e, n) => handleWanted(e, n) },
 ];
 
 export default {

@@ -11,6 +11,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -120,6 +122,63 @@ class UsageRepositoryTest {
         assertEquals(false, r.isPaired())
         assertEquals(RefreshResult.NotPaired, r.refresh())
         assertNull(repo(good, store).apply { load() }.cached.value)
+    }
+
+    /** A Worker whose laptop pushes at [pushedAt], seen on the [onLook]th look after the request. */
+    private fun worker(onLook: Int, pushedAt: String = "2026-12-21T10:00:40Z", seen: String = "2026-12-21T09:58:00Z"): MockEngine {
+        var looks = -1
+        return MockEngine { req ->
+            if (req.url.encodedPath == "/refresh") {
+                looks = 0
+                return@MockEngine respond("""{"askedAt":"2026-12-21T10:00:00Z"}""")
+            }
+            if (looks >= 0) looks++
+            val last = if (looks >= onLook) pushedAt else seen
+            respond(USAGE_BODY.replace("\"accounts\"", "\"laptopLastSeen\":\"$last\",\"accounts\""))
+        }
+    }
+
+    private val MockEngine.asks get() = requestHistory.filter { it.url.encodedPath == "/refresh" }
+
+    @Test
+    fun theLaptopIsAskedAndItsNumbersAwaited() = runTest {
+        val engine = worker(onLook = 3)
+        val r = repo(engine)
+        r.refresh()
+        assertEquals(true, r.refreshFromLaptop())
+        assertEquals(at("2026-12-21T10:00:40Z"), r.cached.value?.snapshot?.laptopLastSeen)
+        val ask = engine.asks.single()
+        assertEquals("POST", ask.method.value)
+        assertEquals("Bearer made-up-key", ask.headers[HttpHeaders.Authorization])
+        assertEquals(5, engine.requestHistory.size)
+    }
+
+    @Test
+    fun aPushFromBeforeTheRequestIsNotTheAnswer() = runTest {
+        val r = repo(worker(onLook = 1, pushedAt = "2026-12-21T09:59:50Z"))
+        r.refresh()
+        assertEquals(false, r.refreshFromLaptop())
+    }
+
+    @Test
+    fun aLaptopThatIsOffOrAnOldWorkerIsNotWaitedFor() = runTest {
+        val off = worker(onLook = 1, seen = "2026-12-21T08:00:00Z")
+        repo(off).run { refresh(); assertNull(refreshFromLaptop()) }
+        assertEquals(0, off.asks.size)
+        val old = MockEngine { if (it.url.encodedPath == "/usage") respond(USAGE_BODY) else respond("", HttpStatusCode.NotFound) }
+        repo(old).run { refresh(); assertNull(refreshFromLaptop()) }
+        assertEquals(2, old.requestHistory.size)
+    }
+
+    @Test
+    fun disconnectingEndsTheWait() = runTest {
+        val r = repo(worker(onLook = 99))
+        r.refresh()
+        val wait = async { r.refreshFromLaptop() }
+        delay(20_000)
+        r.disconnect()
+        assertNull(wait.await())
+        assertNull(r.cached.value)
     }
 
     @Test

@@ -10,9 +10,11 @@ The Cloudflare Worker sits between the laptop and the phone. It runs on Cloudfla
 | `PUT /tokens/<alias>` | `usage-widget token add` | Stores that alias's setup-token, encrypted with AES-GCM. |
 | `DELETE /tokens/<alias>` | `usage-widget token remove` | Deletes the token and the cloud state for that alias. |
 | `GET /usage` | Phone | Returns the merged usage for every account. Tokens, errors and paths are never included. |
+| `POST /refresh` | Phone, on a tap on refresh | Notes that the phone wants new numbers, for 5 minutes or until the next push. |
+| `GET /wanted` | Laptop agent, every minute | Says whether the phone is waiting for new numbers. |
 | Cron, every 5 min | Cloudflare | Exits after one KV read while the laptop is pushing. With [cloud backup](../README.md#cloud-backup) on and the laptop quiet for 25 min, probes each alias that has a token, at most once every 30 min. Without tokens it never contacts Anthropic. |
 
-The laptop key protects `/push` and `/tokens`, and the phone key protects `/usage`. Each is 256 random bits. Wrong keys get `401` and nothing about them is stored.
+The laptop key protects `/push`, `/tokens` and `/wanted`, and the phone key protects `/usage` and `/refresh`. Each is 256 random bits. Wrong keys get `401` and nothing about them is stored.
 
 Until `LAPTOP_KEY` and `PHONE_KEY` are set, every request gets `401`. Token uploads also need `TOKEN_ENC_KEY`.
 
