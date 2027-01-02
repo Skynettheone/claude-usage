@@ -2,7 +2,7 @@
 
 Versions follow [semantic versioning](https://semver.org). The app and the laptop helper share one version number, and the Worker is updated with them.
 
-## Unreleased
+## 1.2.0, 2 January 2027
 
 - Refresh, in the app or on the widget, now also asks the laptop for new numbers. The last ones show at once, and the new ones follow in a minute or two while the laptop is on.
 - An account you add, remove, rename or replace in cswap is sent within a minute, instead of with the next 10-minute push. The phone shows it at its next refresh.

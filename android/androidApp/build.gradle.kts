@@ -8,7 +8,7 @@ val keyFile = providers.gradleProperty("claudeUsageKeyFile").orNull
 val keyPass = providers.gradleProperty("claudeUsageKeyPassword").orNull
 
 // scripts/release.py changes this. The code Android compares follows from it: 1.2.3 is 10203.
-val appVersion = "1.1.1"
+val appVersion = "1.2.0"
 
 android {
     namespace = "io.github.skynettheone.gauge"
